@@ -129,8 +129,8 @@ ScrollView {
 
         Card {
             title: "Votre compte (gratuit ou Premium)"
-            subtitle: "Aucune application développeur ni abonnement nécessaire : Orpheus utilise la session du lecteur web de Spotify, "
-                      + "ouverte dans votre navigateur."
+            subtitle: "Aucune application développeur ni abonnement nécessaire : Orpheus utilise la session du lecteur web de Spotify"
+                      + (OTheme.mobile ? "." : ", ouverte dans votre navigateur.")
 
             // État de la connexion.
             Rectangle {
@@ -182,7 +182,26 @@ ScrollView {
                 Layout.fillWidth: true
                 Layout.topMargin: 4
 
-                // Ordinateur : cookie lu dans le navigateur. Téléphone : collé à la main (ci-dessous).
+                // Téléphone : page de connexion de Spotify dans Orpheus.
+                RowLayout {
+                    visible: OTheme.mobile
+                    spacing: 12
+                    PillButton {
+                        text: backend.spotifyConnecting ? "Connexion…" : "Se connecter à Spotify"
+                        primary: true
+                        enabled: !backend.spotifyConnecting
+                        onClicked: backend.spotifyConnectInApp()
+                    }
+                    Spinner { visible: backend.spotifyConnecting }
+                }
+                Text {
+                    visible: OTheme.mobile
+                    text: "La page de connexion de Spotify s'ouvre dans Orpheus, qui ne garde que le cookie de session « sp_dc » "
+                          + "(jamais votre mot de passe). Il reste sur ce téléphone et n'est envoyé qu'à Spotify."
+                    color: OTheme.muted; font.pixelSize: 12; wrapMode: Text.WordWrap; Layout.fillWidth: true
+                }
+
+                // Ordinateur : cookie lu dans le navigateur.
                 RowLayout {
                     visible: !OTheme.mobile
                     spacing: 12
@@ -255,13 +274,12 @@ ScrollView {
 
                 // Solution de secours : valeur du cookie collée à la main.
                 Text {
-                    visible: !OTheme.mobile
                     text: (scroll.showManualCookie ? "▾ " : "▸ ") + "Ça ne marche pas ? Collez la valeur du cookie à la main"
                     color: OTheme.accent; font.pixelSize: 13
                     MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: scroll.showManualCookie = !scroll.showManualCookie }
                 }
                 ColumnLayout {
-                    visible: scroll.showManualCookie || OTheme.mobile
+                    visible: scroll.showManualCookie
                     spacing: 6
                     Layout.fillWidth: true
                     Text {

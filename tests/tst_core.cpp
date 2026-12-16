@@ -691,6 +691,15 @@ private slots:
         QCOMPARE(db.track(t.id)->filePath, f1 + "/" + name);
     }
 
+    void androidFolder()
+    {
+        const QString base = "content://com.android.externalstorage.documents/tree/", in = "/storage/emulated/0";
+        QCOMPARE(androidFolderPath(base + "primary%3AMusic%2FChill%20%25%20%C3%A9t%C3%A9", in), in + "/Music/Chill % été");
+        QCOMPARE(androidFolderPath(base + "12AB-34CD%3AMusic", in), QString("/storage/12AB-34CD/Music"));
+        QVERIFY(androidFolderPath("content://com.google.android.apps.docs.storage/tree/acc%3D1", in).isEmpty());
+        QVERIFY(androidFolderPath(base, in).isEmpty());
+    }
+
     void playlistOrder()
     {
         QTemporaryDir dir;

@@ -2,13 +2,21 @@ package io.github.killex8569.orpheus;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.Dialog;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
 import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.view.WindowManager;
+import android.webkit.CookieManager;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import android.widget.Toast;
 
 import java.io.File;
 import java.io.FileInputStream;
@@ -38,6 +46,9 @@ public class OrpheusAndroid {
             // Orpheus n'est pas (encore) chargé dans ce processus : rien à commander.
         }
     }
+
+    // Cookie « sp_dc » obtenu par showSpotifyLogin(). Enregistrée par setupAndroidMedia().
+    public static native void nativeSpotifyCookie(String value);
 
     private static Context appContext(Context ctx) {
         Context app = ctx.getApplicationContext();
@@ -165,6 +176,75 @@ public class OrpheusAndroid {
         if (activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
             return;
         main.post(() -> activity.requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 1));
+    }
+
+    // Android 9 et 10 : écrire dans le stockage partagé demande une permission (ensuite, chaque
+    // application peut écrire ses fichiers dans Music). true si elle manquait : elle est demandée.
+    public static boolean requestStoragePermission(Context ctx) {
+        if (Build.VERSION.SDK_INT >= 30 || !(ctx instanceof Activity))
+            return false;
+        final Activity activity = (Activity) ctx;
+        if (activity.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED)
+            return false;
+        main.post(() -> activity.requestPermissions(new String[] {Manifest.permission.WRITE_EXTERNAL_STORAGE}, 2));
+        return true;
+    }
+
+    // ---------- Connexion Spotify ----------
+
+    // Page de connexion de Spotify dans l'application (Android interdit de lire les cookies du
+    // navigateur). Elle se ferme dès que Spotify a ouvert la session (cookie « sp_dc »).
+    public static void showSpotifyLogin(Context ctx) {
+        if (!(ctx instanceof Activity))
+            return;
+        final Activity activity = (Activity) ctx;
+        main.post(() -> {
+            final WebView web;
+            try {
+                web = new WebView(activity);
+            } catch (RuntimeException e) {  // composant WebView désactivé ou en cours de mise à jour
+                Toast.makeText(activity, "Android System WebView est indisponible", Toast.LENGTH_LONG).show();
+                return;
+            }
+            final Dialog dialog = new Dialog(activity, android.R.style.Theme_DeviceDefault_NoActionBar);
+            web.getSettings().setJavaScriptEnabled(true);
+            web.getSettings().setDomStorageEnabled(true);
+            web.setWebViewClient(new WebViewClient() {
+                @Override
+                public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                    checkSession();
+                }
+
+                @Override
+                public void onPageFinished(WebView view, String url) {
+                    checkSession();
+                }
+
+                private void checkSession() {
+                    String cookies = CookieManager.getInstance().getCookie("https://open.spotify.com");
+                    if (cookies == null || !dialog.isShowing())
+                        return;
+                    for (String cookie : cookies.split("; *")) {
+                        if (!cookie.startsWith("sp_dc="))
+                            continue;
+                        // Orpheus garde la session : la page l'oublie, pour pouvoir changer de compte.
+                        CookieManager.getInstance().removeAllCookies(null);
+                        dialog.dismiss();
+                        nativeSpotifyCookie(cookie);
+                        return;
+                    }
+                }
+            });
+            // Marges : barres du système (plein écran imposé par Android 15) et clavier.
+            FrameLayout root = new FrameLayout(activity);
+            root.setFitsSystemWindows(true);
+            root.addView(web);
+            dialog.setContentView(root);
+            dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            dialog.setOnDismissListener(d -> web.destroy());
+            dialog.show();
+            web.loadUrl("https://accounts.spotify.com/login");
+        });
     }
 
     public static void moveTaskToBack(Context ctx) {

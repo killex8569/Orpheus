@@ -44,7 +44,9 @@ Download `Orpheus-x.y.z-android-arm64.apk` from the [latest release](https://git
 
 On a phone, the sidebar becomes a drawer (☰), a tap plays a track and a long press opens its menu. Playback goes on in the background, with a notification and lock-screen and headset controls; the Back key goes back to the search, then sends Orpheus to the background while music plays.
 
-Not available on Android: browser cookies (paste the Spotify `sp_dc` cookie in Paramètres instead; no "Mon compte YouTube"), a folder per playlist (files stay in the app's private storage), and the audio output settings.
+Android does not let an app read the browser's cookies, so Paramètres → Spotify opens Spotify's login page inside Orpheus and keeps only the `sp_dc` cookie. A playlist's folder must be inside the phone's `Music` folder: writing anywhere on the phone would need access to all files.
+
+Not available on Android: "Mon compte YouTube" and the audio output settings.
 
 Builds: the APK is built by the `android` job of `.github/workflows/installers.yml` (Qt 6.8 for Android, NDK r26b). To sign every release with the same key (needed to install an update over the previous version), create a keystore once and add three repository secrets:
 

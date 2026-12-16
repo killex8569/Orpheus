@@ -1,7 +1,7 @@
 # Paquet RPM d'Orpheus (Fedora). Construit par .github/workflows/installers.yml :
-#   rpmbuild -ba -D "orpheus_version 1.3.5" packaging/linux/orpheus.spec
+#   rpmbuild -ba -D "orpheus_version 1.3.6" packaging/linux/orpheus.spec
 # avec l'archive des sources orpheus-<version>.tar.gz dans le dossier SOURCES.
-%{!?orpheus_version: %global orpheus_version 1.3.5}
+%{!?orpheus_version: %global orpheus_version 1.3.6}
 %bcond_without tests
 
 Name:           orpheus
@@ -69,6 +69,12 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/orpheus.desktop
 %{_datadir}/icons/hicolor/scalable/apps/orpheus.svg
 
 %changelog
+* Wed Dec 16 2026 killex8569 - 1.3.6-1
+- Android : connexion au compte Spotify dans Orpheus (page de connexion de Spotify),
+  sans copier le cookie à la main
+- Android : boutons aléatoire et répéter dans la barre de lecture
+- Android : un dossier par playlist dans Music, aussi à l'import
+
 * Wed Dec 16 2026 killex8569 - 1.3.5-1
 - Android : la lecture continue écran éteint ou en arrière-plan (morceau suivant,
   boutons de la notification et du casque, téléchargements)

@@ -91,19 +91,20 @@ ScrollView {
             checked: rl.download
             onToggled: rl.download = checked
         }
-        RowLayout {
-            visible: !OTheme.mobile  // dossier au choix : ordinateur seulement
+        GridLayout {
+            columns: OTheme.mobile ? 2 : 4  // téléphone : le texte au-dessus des boutons
             Layout.fillWidth: true
-            spacing: 8
-            Icon { iconName: "disk"; size: 14; color: OTheme.muted }
+            columnSpacing: 8
+            Icon { visible: !OTheme.mobile; iconName: "disk"; size: 14; color: OTheme.muted }
             Text {
                 text: rl.folder === "" ? "Dossier : bibliothèque d'Orpheus (par défaut)"
                                        : "Dossier : " + backend.localPath(rl.folder) + " (un sous-dossier par playlist)"
                 color: OTheme.muted; font.pixelSize: 13
                 elide: Text.ElideMiddle
                 Layout.fillWidth: true
+                Layout.columnSpan: OTheme.mobile ? 2 : 1
             }
-            PillButton { text: "Choisir un dossier…"; implicitHeight: 28; onClicked: folderDialog.open() }
+            PillButton { text: OTheme.mobile ? "Choisir un dossier dans Music…" : "Choisir un dossier…"; implicitHeight: 28; onClicked: folderDialog.open() }
             PillButton { text: "Par défaut"; implicitHeight: 28; visible: rl.folder !== ""; onClicked: rl.folder = "" }
         }
         FolderDialog {
@@ -247,7 +248,8 @@ ScrollView {
             title: "Mon compte Spotify"
             readonly property bool connected: backend.spotifySession || backend.spotifyConnected
             subtitle: backend.spotifySession
-                      ? "Connecté par la session de votre navigateur (compte gratuit accepté) : playlists privées et titres likés compris."
+                      ? "Connecté par " + (OTheme.mobile ? "votre session Spotify" : "la session de votre navigateur")
+                        + " (compte gratuit accepté) : playlists privées et titres likés compris."
                       : backend.spotifyConnected
                         ? "Connecté" + (backend.spotifyUser ? " en tant que " + backend.spotifyUser : "") + " (application développeur)."
                         : "Connectez votre compte Spotify, <b>gratuit ou Premium</b>, dans les paramètres pour choisir parmi vos playlists, privées comprises, et vos titres likés."

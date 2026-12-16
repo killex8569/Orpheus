@@ -96,6 +96,24 @@ void requestNotificationPermission()
     QJniObject::callStaticMethod<void>(kClass, "requestNotificationPermission", "(Landroid/content/Context;)V", ctx.object());
 }
 
+QString sharedStorage()
+{
+    // QStandardPaths ne donne que les dossiers propres à l'application.
+    return QJniObject::callStaticObjectMethod("android/os/Environment", "getExternalStorageDirectory", "()Ljava/io/File;").toString();
+}
+
+bool requestStoragePermission()
+{
+    const QJniObject ctx = QNativeInterface::QAndroidApplication::context();
+    return QJniObject::callStaticMethod<jboolean>(kClass, "requestStoragePermission", "(Landroid/content/Context;)Z", ctx.object());
+}
+
+void showSpotifyLogin()
+{
+    const QJniObject ctx = QNativeInterface::QAndroidApplication::context();
+    QJniObject::callStaticMethod<void>(kClass, "showSpotifyLogin", "(Landroid/content/Context;)V", ctx.object());
+}
+
 void moveTaskToBack()
 {
     const QJniObject ctx = QNativeInterface::QAndroidApplication::context();

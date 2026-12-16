@@ -960,6 +960,17 @@ QString Backend::checkedFolder(const QString &folder, QString *error) const
     QString path = folder.trimmed();
     if (path.startsWith(QLatin1String("file:")))
         path = QUrl(path).toLocalFile();
+#ifdef Q_OS_ANDROID
+    const QString useMusic = QStringLiteral("Orpheus ne peut pas écrire dans ce dossier : choisissez « Music » (mémoire du "
+                                            "téléphone), ou créez un dossier à l'intérieur");
+    if (path.startsWith(QLatin1String("content:"))) {
+        path = androidFolderPath(path, AndroidBridge::sharedStorage());
+        if (path.isEmpty()) {
+            *error = useMusic;
+            return {};
+        }
+    }
+#endif
     path = path.isEmpty() ? QString() : QDir::cleanPath(QDir::fromNativeSeparators(path));
     if (path.isEmpty())
         return {};
@@ -979,9 +990,16 @@ QString Backend::checkedFolder(const QString &folder, QString *error) const
         return {};
     }
     // Dossier créé au besoin, puis essai d'écriture (droits, disque en lecture seule…).
-    QTemporaryFile probe(path + "/.orpheus-XXXXXX");
+    // « .opus » : dans Music, Android n'accepte que des fichiers audio.
+    QTemporaryFile probe(path + "/.orpheus-XXXXXX.opus");
     if (!QDir().mkpath(path) || !probe.open()) {
+#ifdef Q_OS_ANDROID
+        *error = AndroidBridge::requestStoragePermission()
+                     ? QStringLiteral("Autorisez l'accès aux fichiers, puis choisissez de nouveau le dossier")
+                     : useMusic;
+#else
         *error = QStringLiteral("Impossible d'écrire dans « %1 »").arg(QDir::toNativeSeparators(path));
+#endif
         return {};
     }
     return path;
@@ -1002,7 +1020,7 @@ void Backend::setPlaylistFolder(qint64 id, const QString &folder)
         return;
     m_db.setPlaylistFolder(id, path);
     emit toast(path.isEmpty() ? QStringLiteral("« %1 » : morceaux remis dans la bibliothèque d'Orpheus").arg(p->name)
-                              : QStringLiteral("« %1 » : morceaux rangés dans %2").arg(p->name, QDir::toNativeSeparators(path)),
+                              : QStringLiteral("« %1 » : morceaux rangés dans %2").arg(p->name, localPath(path)),
                false);
     refreshPlaylists();
 }
@@ -1014,7 +1032,15 @@ QString Backend::folderUrl(const QString &path) const
 
 QString Backend::localPath(const QString &urlOrPath) const
 {
-    const QString p = urlOrPath.startsWith(QLatin1String("file:")) ? QUrl(urlOrPath).toLocalFile() : urlOrPath;
+    QString p = urlOrPath.startsWith(QLatin1String("file:")) ? QUrl(urlOrPath).toLocalFile() : urlOrPath;
+#ifdef Q_OS_ANDROID
+    // « Music/Chill » plutôt que « /storage/emulated/0/Music/Chill ».
+    const QString storage = AndroidBridge::sharedStorage();
+    if (p.startsWith(QLatin1String("content:")))
+        p = androidFolderPath(p, storage);
+    if (p.startsWith(storage + "/"))
+        p.remove(0, storage.size() + 1);
+#endif
     return QDir::toNativeSeparators(p);
 }
 
@@ -1160,14 +1186,21 @@ void Backend::spotifyConnectBrowser(const QString &browser)
     });
 }
 
-void Backend::spotifyConnectCookie(const QString &value)
+void Backend::spotifyConnectCookie(const QString &value, const QString &source)
 {
     if (m_spotifyConnecting)
         return;
     m_spotifyConnecting = true;
     m_spotifyError.clear();
     emit accountsChanged();
-    m_spotifyWeb->connectCookie(value, "manual", [this](QString e) { finishSpotifyConnect(e); });
+    m_spotifyWeb->connectCookie(value, source, [this](QString e) { finishSpotifyConnect(e); });
+}
+
+void Backend::spotifyConnectInApp()
+{
+#ifdef Q_OS_ANDROID
+    AndroidBridge::showSpotifyLogin();
+#endif
 }
 
 void Backend::finishSpotifyConnect(const QString &error)

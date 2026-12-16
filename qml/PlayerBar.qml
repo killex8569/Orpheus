@@ -103,6 +103,20 @@ Rectangle {
         ToolTip.delay: 600
     }
 
+    component ShuffleButton: IconButton {
+        iconName: "shuffle"; iconSize: 17; active: backend.shuffle
+        enabled: !backend.jam.active; opacity: enabled ? 1 : 0.3
+        tip: "Aléatoire (S)"; onClicked: backend.toggleShuffle()
+    }
+
+    component RepeatButton: IconButton {
+        iconName: backend.repeat === 2 ? "repeat-one" : "repeat"; iconSize: 17
+        active: backend.repeat !== 0
+        enabled: !backend.jam.active; opacity: enabled ? 1 : 0.3
+        tip: ["Répétition désactivée", "Répéter la file", "Répéter le morceau"][backend.repeat] + " (R)"
+        onClicked: backend.cycleRepeat()
+    }
+
     component BarSlider: Slider {
         id: bar
         background: Rectangle {
@@ -185,21 +199,11 @@ Rectangle {
             RowLayout {
                 Layout.alignment: Qt.AlignHCenter
                 spacing: 14
-                IconButton {
-                    iconName: "shuffle"; iconSize: 17; active: backend.shuffle
-                    enabled: !backend.jam.active; opacity: enabled ? 1 : 0.3
-                    tip: "Aléatoire (S)"; onClicked: backend.toggleShuffle()
-                }
+                ShuffleButton {}
                 IconButton { iconName: "prev"; iconSize: 18; color: OTheme.text; tip: "Précédent"; onClicked: backend.prev() }
                 PlayButton {}
                 IconButton { iconName: "next"; iconSize: 18; color: OTheme.text; tip: "Suivant"; onClicked: backend.next() }
-                IconButton {
-                    iconName: backend.repeat === 2 ? "repeat-one" : "repeat"; iconSize: 17
-                    active: backend.repeat !== 0
-                    enabled: !backend.jam.active; opacity: enabled ? 1 : 0.3
-                    tip: ["Répétition désactivée", "Répéter la file", "Répéter le morceau"][backend.repeat] + " (R)"
-                    onClicked: backend.cycleRepeat()
-                }
+                RepeatButton {}
             }
             SeekRow {
                 Layout.fillWidth: true
@@ -270,6 +274,12 @@ Rectangle {
             PlayButton { implicitWidth: 40; implicitHeight: 40 }
             IconButton { iconName: "next"; iconSize: 20; color: OTheme.text; onClicked: backend.next() }
         }
-        SeekRow { Layout.fillWidth: true }
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 2
+            ShuffleButton {}
+            SeekRow { Layout.fillWidth: true }
+            RepeatButton {}
+        }
     }
 }

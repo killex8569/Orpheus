@@ -3,6 +3,7 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QStandardPaths>
+#include <QUrl>
 
 Paths Paths::resolve()
 {
@@ -30,6 +31,16 @@ Paths Paths::resolve()
 QString Paths::coverFile(const QString &ytId) const
 {
     return covers + "/" + ytId + ".jpg";
+}
+
+QString androidFolderPath(const QString &uri, const QString &internalStorage)
+{
+    const QUrl url(uri);
+    const QString doc = url.path(QUrl::FullyDecoded).section(QStringLiteral("/tree/"), 1);
+    const QString volume = doc.section(':', 0, 0);
+    if (url.host() != QLatin1String("com.android.externalstorage.documents") || volume.isEmpty())
+        return {};
+    return (volume == QLatin1String("primary") ? internalStorage : "/storage/" + volume) + "/" + doc.section(':', 1);
 }
 
 QString findExecutable(const QString &name)

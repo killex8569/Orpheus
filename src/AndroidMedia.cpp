@@ -33,13 +33,27 @@ void JNICALL nativeCommand(JNIEnv *, jclass, jstring command)
         Qt::QueuedConnection);
 }
 
+void JNICALL nativeSpotifyCookie(JNIEnv *, jclass, jstring cookie)
+{
+    const QString c = QJniObject(cookie).toString();
+    QMetaObject::invokeMethod(
+        qApp, [c] {
+            if (g_backend)
+                g_backend->spotifyConnectCookie(c, QStringLiteral("Orpheus"));
+        },
+        Qt::QueuedConnection);
+}
+
 }  // namespace
 
 void setupAndroidMedia(Backend *backend)
 {
     g_backend = backend;
-    const JNINativeMethod methods[] = {{"nativeCommand", "(Ljava/lang/String;)V", reinterpret_cast<void *>(nativeCommand)}};
-    QJniEnvironment().registerNativeMethods("io/github/killex8569/orpheus/OrpheusAndroid", methods, 1);
+    const JNINativeMethod methods[] = {
+        {"nativeCommand", "(Ljava/lang/String;)V", reinterpret_cast<void *>(nativeCommand)},
+        {"nativeSpotifyCookie", "(Ljava/lang/String;)V", reinterpret_cast<void *>(nativeSpotifyCookie)},
+    };
+    QJniEnvironment().registerNativeMethods("io/github/killex8569/orpheus/OrpheusAndroid", methods, 2);
     AndroidBridge::requestNotificationPermission();
 
     // Notification mise à jour seulement quand ce qu'elle affiche change.

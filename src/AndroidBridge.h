@@ -33,6 +33,12 @@ void setMulticastLock(bool on);
 // Notification de lecture et commandes (écran verrouillé, casque) ; titre vide = arrêt.
 void updateMedia(const QString &title, const QString &artist, bool playing);
 void requestNotificationPermission();
+// Mémoire partagée du téléphone (/storage/emulated/0), qui contient Music.
+QString sharedStorage();
+// Android 9 et 10 : true si la permission d'écrire dans le stockage partagé manquait (elle est demandée).
+bool requestStoragePermission();
+// Page de connexion de Spotify ; le cookie de session arrive par Backend::spotifyConnectCookie().
+void showSpotifyLogin();
 // Bouton Retour pendant la lecture : l'application passe en arrière-plan au lieu de quitter.
 void moveTaskToBack();
 

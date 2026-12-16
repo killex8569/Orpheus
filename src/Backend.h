@@ -238,8 +238,10 @@ public:
     Q_INVOKABLE void spotifyLogout();
     // Connexion par le cookie de session du navigateur choisi (compte gratuit accepté)…
     Q_INVOKABLE void spotifyConnectBrowser(const QString &browser);
-    // … ou par la valeur du cookie « sp_dc » collée à la main.
-    Q_INVOKABLE void spotifyConnectCookie(const QString &value);
+    // … ou par la valeur du cookie « sp_dc » collée à la main…
+    Q_INVOKABLE void spotifyConnectCookie(const QString &value, const QString &source = QStringLiteral("manual"));
+    // … ou, sous Android, par la page de connexion de Spotify ouverte dans Orpheus.
+    Q_INVOKABLE void spotifyConnectInApp();
     Q_INVOKABLE void spotifySessionLogout();
     Q_INVOKABLE void updateYtDlp();
 

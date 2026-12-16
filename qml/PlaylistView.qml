@@ -61,28 +61,32 @@ Item {
                 Layout.fillWidth: true
             }
             // Dossier des fichiers de la playlist (« Cache local » : toujours la bibliothèque).
-            RowLayout {
-                visible: !root.isCache && !OTheme.mobile
+            // Téléphone : le texte au-dessus des boutons.
+            GridLayout {
+                visible: !root.isCache
+                columns: OTheme.mobile ? 2 : 5
                 Layout.topMargin: 6
                 Layout.fillWidth: true
-                spacing: 8
-                Icon { iconName: "disk"; size: 14; color: OTheme.muted }
+                columnSpacing: 8
+                Icon { visible: !OTheme.mobile; iconName: "disk"; size: 14; color: OTheme.muted }
                 Text {
-                    readonly property string path: Qt.platform.os === "windows"
-                                                    ? (root.p.folder || "").replace(/\//g, "\\") : (root.p.folder || "")
+                    readonly property string path: backend.localPath(root.p.folder || "")
                     text: root.p.folder ? "Dossier : " + path : "Dossier : bibliothèque d'Orpheus (par défaut)"
                     color: OTheme.muted
                     font.pixelSize: 13
                     elide: Text.ElideMiddle
                     Layout.maximumWidth: 460
+                    Layout.fillWidth: OTheme.mobile
+                    Layout.columnSpan: OTheme.mobile ? 2 : 1
                     ToolTip.visible: folderHover.hovered && root.p.folder
                     ToolTip.text: path
                     ToolTip.delay: 400
                     HoverHandler { id: folderHover }
                 }
-                PillButton { text: "Choisir un dossier…"; implicitHeight: 28; onClicked: folderDialog.open() }
+                PillButton { text: OTheme.mobile ? "Choisir un dossier dans Music…" : "Choisir un dossier…"; implicitHeight: 28; onClicked: folderDialog.open() }
                 PillButton {
                     text: "Ouvrir"; implicitHeight: 28
+                    visible: !OTheme.mobile
                     onClicked: Qt.openUrlExternally(backend.folderUrl(root.p.folder || ""))
                 }
                 PillButton {
