@@ -6,7 +6,13 @@ Item {
     id: root
     property string source: backend.searchSource
     function focusSearch() { field.forceActiveFocus(); field.selectAll() }
-    function run() { if (field.text.trim() !== "") backend.search(field.text, root.source) }
+    function run() {
+        if (field.text.trim() === "")
+            return
+        if (OTheme.mobile)
+            field.focus = false  // range le clavier, qui cachait les résultats
+        backend.search(field.text, root.source)
+    }
 
     ColumnLayout {
         anchors.fill: parent

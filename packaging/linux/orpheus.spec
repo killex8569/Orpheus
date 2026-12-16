@@ -1,7 +1,7 @@
 # Paquet RPM d'Orpheus (Fedora). Construit par .github/workflows/installers.yml :
-#   rpmbuild -ba -D "orpheus_version 1.3.4" packaging/linux/orpheus.spec
+#   rpmbuild -ba -D "orpheus_version 1.3.5" packaging/linux/orpheus.spec
 # avec l'archive des sources orpheus-<version>.tar.gz dans le dossier SOURCES.
-%{!?orpheus_version: %global orpheus_version 1.3.4}
+%{!?orpheus_version: %global orpheus_version 1.3.5}
 %bcond_without tests
 
 Name:           orpheus
@@ -69,6 +69,16 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/orpheus.desktop
 %{_datadir}/icons/hicolor/scalable/apps/orpheus.svg
 
 %changelog
+* Wed Dec 16 2026 killex8569 - 1.3.5-1
+- Android : la lecture continue écran éteint ou en arrière-plan (morceau suivant,
+  boutons de la notification et du casque, téléchargements)
+- Android : un appui sur un morceau ou une playlist n'ouvre plus son menu, le clavier
+  se range après une recherche
+- Android : nouveaux morceaux lancés bien plus vite (sans défi JavaScript de YouTube),
+  recherche possible dès le premier lancement
+- Lecture du fichier dès qu'il est téléchargé, même si le streaming se préparait
+- Recherche relancée si yt-dlp se met à jour pendant qu'elle tourne
+
 * Fri Nov 27 2026 tristanroux - 1.3.4-1
 - Android : contexte Activity/ApplicationContext relu à chaque appel JNI
   pour survivre au relancement de QtActivity, et stabilisation du test CI

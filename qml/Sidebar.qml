@@ -234,6 +234,8 @@ Rectangle {
                         onCentroidChanged: if (active) plList.updateDrop(centroid.scenePosition)
                     }
                     TapHandler {
+                        // Souris seulement : au doigt, acceptedButtons est ignoré et chaque appui ouvrait le menu.
+                        acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
                         acceptedButtons: Qt.RightButton
                         onTapped: plMenu.popup()
                     }

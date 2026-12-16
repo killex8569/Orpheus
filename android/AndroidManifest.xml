@@ -51,6 +51,13 @@
             <meta-data
                 android:name="android.app.arguments"
                 android:value="-- %%INSERT_APP_ARGUMENTS%% --" />
+
+            <!-- Sans cela, Qt gèle sa boucle d'événements écran éteint ou en arrière-plan : ni morceau
+                 suivant, ni boutons de la notification, ni téléchargements. Invisible sur un émulateur
+                 x86 avec l'APK arm64 (la variable d'environnement de Qt se perd dans la traduction). -->
+            <meta-data
+                android:name="android.app.background_running"
+                android:value="true" />
         </activity>
 
         <service

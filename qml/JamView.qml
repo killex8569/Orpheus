@@ -11,6 +11,8 @@ Item {
     function runSearch() {
         if (jamSearch.text.trim() === "")
             return
+        if (OTheme.mobile)
+            jamSearch.focus = false  // range le clavier, qui cachait les résultats
         backend.search(jamSearch.text, backend.searchSource)
         searchOpen = true
     }

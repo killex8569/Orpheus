@@ -195,12 +195,16 @@ void Player::onDownloadFinished(qint64 trackId, bool ok, const QString &error)
     // Met à jour les copies du morceau dans la file.
     if (auto t = m_db->track(trackId))
         refreshTrack(*t);
-    if (trackId != m_waitingDownload)
+    const auto t = current();
+    // Le fichier peut aussi arriver pendant la connexion au flux (yt-dlp lent, surtout sur
+    // téléphone) : il est lu tout de suite, et le flux encore en préparation est ignoré.
+    const bool ready = ok && t && t->id == trackId && t->isLocal() && m_loading && m_source.isEmpty();
+    if (trackId != m_waitingDownload && !ready)
         return;
     m_waitingDownload = 0;
     m_streamFallback.stop();
-    const auto t = current();
-    if (ok && t && t->isLocal()) {
+    if (ready) {
+        ++m_generation;
         loadFile(t->filePath, "local");
     } else {
         qInfo() << "téléchargement impossible, streaming :" << error;

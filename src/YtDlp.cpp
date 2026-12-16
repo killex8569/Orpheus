@@ -66,6 +66,15 @@ std::optional<Track> entryToTrack(const QJsonObject &e, Matcher::Candidate *raw 
 
 }  // namespace
 
+// Client YouTube essayé en premier. Sous Android, le défi JavaScript des clients par défaut
+// prend près de 20 s (QuickJS, pas de deno) ; celui-ci donne le même Opus sans défi.
+// Vide : clients par défaut de yt-dlp, repris aussi en cas d'échec de celui-ci.
+#ifdef Q_OS_ANDROID
+static const QStringList kFirstClient{"--extractor-args", "youtube:player_client=visionos"};
+#else
+static const QStringList kFirstClient;
+#endif
+
 QString ytdlpError(const QString &stderrText)
 {
     const QStringList lines = stderrText.split('\n', Qt::SkipEmptyParts);
@@ -177,13 +186,16 @@ void YtDlp::selectNewest(std::function<void(QString)> cb)
 #ifdef Q_OS_ANDROID
     if (!m_androidReady) {
         AndroidBridge::initYtDlp(this, [this, cb](QString err) {
-            if (!err.isEmpty()) {
+            m_androidInit = false;
+            if (err.isEmpty()) {
+                m_androidReady = true;
+                selectNewest(cb);
+            } else {
                 qWarning() << "yt-dlp (Android) indisponible :" << err;
                 cb({});
-                return;
             }
-            m_androidReady = true;
-            selectNewest(cb);
+            for (const auto &request : std::exchange(m_waiting, {}))
+                request();
         });
         return;
     }
@@ -292,8 +304,14 @@ bool YtDlp::dropBrokenCookies(const QString &stderrText)
     return true;
 }
 
-void YtDlp::runJson(const QStringList &args, int timeoutMs, std::function<void(QJsonDocument, QString)> cb)
+void YtDlp::runJson(const QStringList &args, int timeoutMs, std::function<void(QJsonDocument, QString)> cb, bool retry)
 {
+#ifdef Q_OS_ANDROID
+    if (m_androidInit) {
+        m_waiting.append([=, this] { runJson(args, timeoutMs, cb); });
+        return;
+    }
+#endif
     if (m_bin.isEmpty()) {
         cb({}, QStringLiteral("yt-dlp introuvable : installez-le ou utilisez « Mettre à jour yt-dlp » dans les paramètres"));
         return;
@@ -303,7 +321,7 @@ void YtDlp::runJson(const QStringList &args, int timeoutMs, std::function<void(Q
     auto timer = new QTimer(p);
     timer->setSingleShot(true);
     connect(timer, &QTimer::timeout, p, [p] { p->kill(); });
-    connect(p, &QProcess::finished, this, [this, p, args, timeoutMs, cb, finished](int code, QProcess::ExitStatus st) {
+    connect(p, &QProcess::finished, this, [this, p, args, timeoutMs, cb, retry, finished](int code, QProcess::ExitStatus st) {
         if (*finished)
             return;
         *finished = true;
@@ -315,6 +333,11 @@ void YtDlp::runJson(const QStringList &args, int timeoutMs, std::function<void(Q
             return;
         }
         if (code != 0) {
+            // yt-dlp (archive Python) remplacé par sa mise à jour pendant l'exécution : une relance suffit.
+            if (retry && err.contains(QLatin1String("zipimport"))) {
+                runJson(args, timeoutMs, cb, false);
+                return;
+            }
             // Cookies illisibles : même requête sans eux (recherche, import Spotify…),
             // sauf pour ce qui exige le compte YouTube.
             const bool needsAccount = args.join(' ').contains(QLatin1String("feed/playlists"))
@@ -465,24 +488,42 @@ void YtDlp::accountPlaylists(std::function<void(QList<RemotePlaylist>, QString)>
 
 void YtDlp::resolveStream(const QString &ytId, std::function<void(QString, QString, QString)> cb)
 {
-    runJson({"-J", "--no-playlist", "-f", "bestaudio[acodec=opus]/bestaudio/best", watchUrl(ytId)}, 60000,
-            [cb](QJsonDocument doc, QString err) {
-                if (!err.isEmpty()) {
-                    cb({}, {}, err);
-                    return;
-                }
-                const QJsonObject o = doc.object();
-                QString url = str(o["url"]);
-                if (url.isEmpty())
-                    url = str(o["requested_formats"].toArray().at(0).toObject()["url"]);
-                const QString ua = str(o["http_headers"].toObject()["User-Agent"]);
-                cb(url, ua, url.isEmpty() ? QStringLiteral("aucun flux audio disponible") : QString());
-            });
+    const QStringList args{"-J", "--no-playlist", "-f", "bestaudio[acodec=opus]/bestaudio/best", watchUrl(ytId)};
+    auto done = [cb](QJsonDocument doc, QString err) {
+        if (!err.isEmpty()) {
+            cb({}, {}, err);
+            return;
+        }
+        const QJsonObject o = doc.object();
+        QString url = str(o["url"]);
+        if (url.isEmpty())
+            url = str(o["requested_formats"].toArray().at(0).toObject()["url"]);
+        const QString ua = str(o["http_headers"].toObject()["User-Agent"]);
+        cb(url, ua, url.isEmpty() ? QStringLiteral("aucun flux audio disponible") : QString());
+    };
+    if (kFirstClient.isEmpty()) {
+        runJson(args, 60000, done);
+        return;
+    }
+    runJson(kFirstClient + args, 60000, [this, args, done](QJsonDocument doc, QString err) {
+        if (err.isEmpty())
+            done(doc, err);
+        else
+            runJson(args, 60000, done);
+    });
 }
 
 QProcess *YtDlp::download(const QString &ytId, const QString &libraryDir, const QString &coversDir,
                           std::function<void(double)> progress, std::function<void(DownloadResult, QString)> done)
 {
+#ifdef Q_OS_ANDROID
+    // shortcut: sans processus renvoyé, ce téléchargement ne peut pas céder sa place à un autre ;
+    // à revoir si la décompression (quelques secondes, au démarrage) devenait longue.
+    if (m_androidInit) {
+        m_waiting.append([=, this] { download(ytId, libraryDir, coversDir, progress, done); });
+        return nullptr;
+    }
+#endif
     if (m_bin.isEmpty()) {
         QTimer::singleShot(0, this, [done] { done({}, QStringLiteral("yt-dlp introuvable")); });
         return nullptr;
@@ -507,6 +548,7 @@ QProcess *YtDlp::download(const QString &ytId, const QString &libraryDir, const 
     auto result = std::make_shared<DownloadResult>();
     auto buffer = std::make_shared<QByteArray>();
     auto finished = std::make_shared<bool>(false);
+    auto firstClient = std::make_shared<bool>(!kFirstClient.isEmpty());
     auto timer = new QTimer(p);
     timer->setSingleShot(true);
     connect(timer, &QTimer::timeout, p, [p] { p->kill(); });
@@ -544,8 +586,12 @@ QProcess *YtDlp::download(const QString &ytId, const QString &libraryDir, const 
     connect(p, &QProcess::finished, this, [=, this](int code, QProcess::ExitStatus st) {
         if (*finished)
             return;
-        *finished = true;
         const QString err = QString::fromUtf8(p->readAllStandardError());
+        if (st == QProcess::NormalExit && code != 0 && std::exchange(*firstClient, false)) {
+            startProcess(p, m_bin, args);  // même processus : l'annulation continue de marcher
+            return;
+        }
+        *finished = true;
         p->deleteLater();
         if (st != QProcess::NormalExit) {
             done({}, QStringLiteral("téléchargement interrompu"));
@@ -566,7 +612,7 @@ QProcess *YtDlp::download(const QString &ytId, const QString &libraryDir, const 
         p->deleteLater();
         done({}, QStringLiteral("impossible de lancer yt-dlp"));
     });
-    startProcess(p, m_bin, args);
+    startProcess(p, m_bin, kFirstClient + args);
     timer->start(15 * 60 * 1000);
     return p;
 }

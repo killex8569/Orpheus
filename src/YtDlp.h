@@ -73,7 +73,7 @@ private:
     void startProcess(QProcess *p, const QString &bin, const QStringList &args) const;
     // Désactive les cookies si l'erreur vient de leur lecture ; true si c'est le cas.
     bool dropBrokenCookies(const QString &stderrText);
-    void runJson(const QStringList &args, int timeoutMs, std::function<void(QJsonDocument, QString)> cb);
+    void runJson(const QStringList &args, int timeoutMs, std::function<void(QJsonDocument, QString)> cb, bool retry = true);
     void searchRaw(const QString &query, int limit, std::function<void(QList<Track>, QList<Matcher::Candidate>, QString)> cb);
 
     QString m_managedDir;
@@ -84,6 +84,8 @@ private:
     bool m_cookiesBroken = false;
 #ifdef Q_OS_ANDROID
     bool m_androidReady = false;  // Python et yt-dlp décompressés (youtubedl-android)
+    bool m_androidInit = true;    // décompression en cours : les demandes attendent dans m_waiting
+    QList<std::function<void()>> m_waiting;
 #endif
 };
 

@@ -80,6 +80,8 @@ ListView {
         }
 
         TapHandler {
+            // Souris seulement : au doigt, acceptedButtons est ignoré et chaque appui ouvrait le menu.
+            acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
             acceptedButtons: Qt.RightButton
             onTapped: list.openMenu(row.index)
         }
