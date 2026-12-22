@@ -5,6 +5,7 @@
 #include <QJniEnvironment>
 #include <QJniObject>
 #include <QPointer>
+#include <QVariant>
 
 #include "AndroidBridge.h"
 #include "Backend.h"
@@ -29,6 +30,12 @@ void JNICALL nativeCommand(JNIEnv *, jclass, jstring command)
                 b->next();
             else if (c == QLatin1String("prev"))
                 b->prev();
+            else if (c == QLatin1String("shuffle"))
+                b->toggleShuffle();
+            else if (c == QLatin1String("repeat"))
+                b->cycleRepeat();
+            else if (c.startsWith(QLatin1String("seek:")))
+                b->seek(c.mid(5).toDouble());
         },
         Qt::QueuedConnection);
 }
@@ -56,20 +63,21 @@ void setupAndroidMedia(Backend *backend)
     QJniEnvironment().registerNativeMethods("io/github/killex8569/orpheus/OrpheusAndroid", methods, 2);
     AndroidBridge::requestNotificationPermission();
 
-    // Notification mise à jour seulement quand ce qu'elle affiche change.
-    auto update = [backend] {
-        static QString lastTitle, lastArtist;
-        static bool lastPlaying = false;
+    // Notification mise à jour seulement quand ce qu'elle affiche change. La position avance
+    // toute seule côté Android : renvoyée aux pauses, fins de chargement et sauts (force).
+    auto update = [backend](bool force) {
+        static QVariantList last;
         const QString title = backend->hasTrack() ? backend->title() : QString();
-        const QString artist = backend->artist();
         const bool playing = !backend->paused() || backend->loading();
-        if (title == lastTitle && artist == lastArtist && playing == lastPlaying)
+        const QVariantList now{title, backend->artist(), backend->cover(), playing, backend->loading(),
+                               backend->duration(), backend->shuffle(), backend->repeat()};
+        if (now == last && !force)
             return;
-        lastTitle = title;
-        lastArtist = artist;
-        lastPlaying = playing;
-        AndroidBridge::updateMedia(title, artist, playing);
+        last = now;
+        AndroidBridge::updateMedia(title, backend->artist(), backend->cover(), playing, backend->position(),
+                                   backend->duration(), backend->shuffle(), backend->repeat());
     };
-    QObject::connect(backend, &Backend::trackChanged, backend, update);
-    QObject::connect(backend, &Backend::playerChanged, backend, update);
+    QObject::connect(backend, &Backend::trackChanged, backend, [update] { update(false); });
+    QObject::connect(backend, &Backend::playerChanged, backend, [update] { update(false); });
+    QObject::connect(backend, &Backend::seeked, backend, [update] { update(true); });
 }

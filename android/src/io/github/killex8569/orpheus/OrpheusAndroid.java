@@ -7,10 +7,12 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.view.WindowManager;
 import android.webkit.CookieManager;
 import android.webkit.WebView;
@@ -23,9 +25,12 @@ import java.io.FileInputStream;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
+import java.net.URLConnection;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 import com.yausername.ffmpeg.FFmpeg;
 import com.yausername.youtubedl_android.YoutubeDL;
@@ -36,7 +41,8 @@ public class OrpheusAndroid {
     private static WifiManager.MulticastLock multicastLock;
 
     // Commande de lecture venue du système (notification, écran verrouillé, casque) :
-    // play | pause | toggle | next | prev. Enregistrée par setupAndroidMedia().
+    // play | pause | toggle | next | prev | shuffle | repeat | seek:<secondes>.
+    // Enregistrée par setupAndroidMedia().
     public static native void nativeCommand(String command);
 
     static void command(String command) {
@@ -146,13 +152,27 @@ public class OrpheusAndroid {
 
     // ---------- Lecture en arrière-plan ----------
 
-    // Titre vide : plus rien à lire, le service et sa notification s'arrêtent.
-    public static void updateMedia(final Context ctx, final String title, final String artist, final boolean playing) {
+    // Titre vide : plus rien à lire, le service et sa notification s'arrêtent. Pochette :
+    // URL file:// ou https://. Position et durée en ms ; repeat : Player::Repeat.
+    public static void updateMedia(final Context ctx, final String title, final String artist, final String cover,
+                                   final boolean playing, final long position, final long duration,
+                                   final boolean shuffle, final int repeat) {
         final Context app = appContext(ctx);
         main.post(() -> {
             OrpheusService.title = title;
             OrpheusService.artist = artist;
             OrpheusService.playing = playing;
+            OrpheusService.position = position;
+            OrpheusService.positionTime = SystemClock.elapsedRealtime();
+            OrpheusService.duration = duration;
+            OrpheusService.shuffle = shuffle;
+            OrpheusService.repeat = repeat;
+            if (!cover.equals(OrpheusService.coverUrl)) {
+                OrpheusService.coverUrl = cover;
+                OrpheusService.cover = null;
+                if (!cover.isEmpty())
+                    loadCover(cover);
+            }
             OrpheusService service = OrpheusService.instance;
             if (title.isEmpty()) {
                 if (service != null)
@@ -166,6 +186,37 @@ public class OrpheusAndroid {
                     // Démarrage refusé en arrière-plan (Android 12+) : réessayé au prochain changement.
                 }
             }
+        });
+    }
+
+    // Réseau ou disque : hors du thread principal, une pochette à la fois.
+    private static final ExecutorService coverLoader = Executors.newSingleThreadExecutor();
+
+    private static void loadCover(final String url) {
+        coverLoader.execute(() -> {
+            Bitmap bitmap = null;
+            try {
+                URLConnection c = new URL(url).openConnection();
+                c.setConnectTimeout(10000);
+                c.setReadTimeout(10000);
+                try (InputStream in = c.getInputStream()) {
+                    bitmap = BitmapFactory.decodeStream(in);
+                }
+                // Pochette en 1280×720 : trop lourde pour passer au système (limite d'environ 1 Mo).
+                int side = bitmap == null ? 0 : Math.max(bitmap.getWidth(), bitmap.getHeight());
+                if (side > 512)
+                    bitmap = Bitmap.createScaledBitmap(bitmap, bitmap.getWidth() * 512 / side, bitmap.getHeight() * 512 / side, true);
+            } catch (Throwable e) {
+                // Pas de pochette (hors ligne…) : la notification s'en passe.
+            }
+            final Bitmap loaded = bitmap;
+            main.post(() -> {
+                if (!url.equals(OrpheusService.coverUrl))
+                    return;  // morceau suivant déjà là
+                OrpheusService.cover = loaded;
+                if (OrpheusService.instance != null)
+                    OrpheusService.instance.refresh();
+            });
         });
     }
 

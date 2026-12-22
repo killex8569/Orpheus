@@ -67,6 +67,15 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
+        <!-- Reprise de la lecture : garde les commandes multimédias après une longue pause. -->
+        <service
+            android:name="io.github.killex8569.orpheus.OrpheusBrowser"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.media.browse.MediaBrowserService" />
+            </intent-filter>
+        </service>
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.qtprovider"

@@ -1,7 +1,7 @@
 # Paquet RPM d'Orpheus (Fedora). Construit par .github/workflows/installers.yml :
-#   rpmbuild -ba -D "orpheus_version 1.3.6" packaging/linux/orpheus.spec
+#   rpmbuild -ba -D "orpheus_version 1.3.7" packaging/linux/orpheus.spec
 # avec l'archive des sources orpheus-<version>.tar.gz dans le dossier SOURCES.
-%{!?orpheus_version: %global orpheus_version 1.3.6}
+%{!?orpheus_version: %global orpheus_version 1.3.7}
 %bcond_without tests
 
 Name:           orpheus
@@ -69,6 +69,11 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/orpheus.desktop
 %{_datadir}/icons/hicolor/scalable/apps/orpheus.svg
 
 %changelog
+* Tue Dec 22 2026 killex8569 - 1.3.7-1
+- Android : notification de lecture complète (pochette en fond, barre de progression,
+  boutons aléatoire et répéter), aussi sur l'écran verrouillé
+- Android : le lecteur reste dans les réglages rapides après une longue pause
+
 * Wed Dec 16 2026 killex8569 - 1.3.6-1
 - Android : connexion au compte Spotify dans Orpheus (page de connexion de Spotify),
   sans copier le cookie à la main

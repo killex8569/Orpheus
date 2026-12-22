@@ -31,7 +31,9 @@ void updateYtDlp(QObject *receiver, std::function<void(QString message, bool ok)
 // Réception des diffusions UDP du Jam (filtrées par le Wi-Fi sans ce verrou).
 void setMulticastLock(bool on);
 // Notification de lecture et commandes (écran verrouillé, casque) ; titre vide = arrêt.
-void updateMedia(const QString &title, const QString &artist, bool playing);
+// Pochette : URL (file:// ou https://) ; position et durée en secondes ; repeat : Player::Repeat.
+void updateMedia(const QString &title, const QString &artist, const QString &cover, bool playing, double position,
+                 double duration, bool shuffle, int repeat);
 void requestNotificationPermission();
 // Mémoire partagée du téléphone (/storage/emulated/0), qui contient Music.
 QString sharedStorage();

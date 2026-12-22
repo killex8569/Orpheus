@@ -82,12 +82,16 @@ void setMulticastLock(bool on)
     QJniObject::callStaticMethod<void>(kClass, "setMulticastLock", "(Landroid/content/Context;Z)V", ctx.object(), jboolean(on));
 }
 
-void updateMedia(const QString &title, const QString &artist, bool playing)
+void updateMedia(const QString &title, const QString &artist, const QString &cover, bool playing, double position,
+                 double duration, bool shuffle, int repeat)
 {
     const QJniObject ctx = QNativeInterface::QAndroidApplication::context();
-    QJniObject::callStaticMethod<void>(kClass, "updateMedia", "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Z)V",
-                                       ctx.object(), QJniObject::fromString(title).object<jstring>(),
-                                       QJniObject::fromString(artist).object<jstring>(), jboolean(playing));
+    QJniObject::callStaticMethod<void>(
+        kClass, "updateMedia",
+        "(Landroid/content/Context;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZJJZI)V", ctx.object(),
+        QJniObject::fromString(title).object<jstring>(), QJniObject::fromString(artist).object<jstring>(),
+        QJniObject::fromString(cover).object<jstring>(), jboolean(playing), jlong(position * 1000),
+        jlong(duration * 1000), jboolean(shuffle), jint(repeat));
 }
 
 void requestNotificationPermission()

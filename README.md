@@ -42,7 +42,7 @@ To update, run the new installer: your tracks and playlists are kept (see [Data]
 
 Download `Orpheus-x.y.z-android-arm64.apk` from the [latest release](https://github.com/killex8569/Orpheus/releases/latest) on the phone, open it and allow the installation (Android 9 or later, 64-bit ARM). yt-dlp, Python, ffmpeg and a JavaScript engine (QuickJS) are bundled through [youtubedl-android](https://github.com/JunkFood02/youtubedl-android); the first launch unpacks them (a few seconds). yt-dlp is updated from Paramètres → yt-dlp.
 
-On a phone, the sidebar becomes a drawer (☰), a tap plays a track and a long press opens its menu. Playback goes on in the background, with a notification and lock-screen and headset controls; the Back key goes back to the search, then sends Orpheus to the background while music plays.
+On a phone, the sidebar becomes a drawer (☰), a tap plays a track and a long press opens its menu. Playback goes on in the background, with a notification (cover art, seek bar, shuffle and repeat) and lock-screen and headset controls, kept in Quick Settings after a long pause; the Back key goes back to the search, then sends Orpheus to the background while music plays.
 
 Android does not let an app read the browser's cookies, so Paramètres → Spotify opens Spotify's login page inside Orpheus and keeps only the `sp_dc` cookie. A playlist's folder must be inside the phone's `Music` folder: writing anywhere on the phone would need access to all files.
 
