@@ -22,6 +22,7 @@ Rectangle {
         width: ListView.view ? ListView.view.width : implicitWidth
         height: 38
         hoverEnabled: true
+        Accessible.name: label
         leftPadding: 12
         rightPadding: 12
         background: Rectangle {
@@ -66,7 +67,7 @@ Rectangle {
         Layout.fillWidth: true
         Layout.leftMargin: 6
         Layout.bottomMargin: 2
-        implicitHeight: 28
+        implicitHeight: OTheme.mobile ? 44 : 28
 
         function toggle() {
             collapsed = !collapsed

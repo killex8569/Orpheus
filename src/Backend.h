@@ -125,7 +125,8 @@ public:
 
     bool hasTrack() const { return m_player->current().has_value(); }
     qint64 currentTrackId() const { return m_player->current() ? m_player->current()->id : 0; }
-    int queueIndex() const { return m_player->index(); }
+    // Ligne du morceau en cours dans la file affichée (-1 si la recherche le masque).
+    int queueIndex() const { return int(m_queueRows.indexOf(m_player->index())); }
     QString title() const { return m_player->current() ? m_player->current()->title : QString(); }
     QString artist() const { return m_player->current() ? m_player->current()->artist : QString(); }
     QString album() const { return m_player->current() ? m_player->current()->album : QString(); }
@@ -191,6 +192,8 @@ public:
     bool canGoNext() const { return m_player->index() + 1 < m_player->queue().size() || (m_player->repeat() != Player::RepeatOff && hasTrack()); }
     bool canGoPrevious() const { return hasTrack(); }
     Q_INVOKABLE void clearQueue();
+    // Recherche dans la file d'attente (mêmes règles que filterPlaylist).
+    Q_INVOKABLE void filterQueue(const QString &text);
 
     // Playlists
     Q_INVOKABLE qint64 createPlaylist(const QString &name, const QString &addFromList = {}, int row = -1);
@@ -282,6 +285,7 @@ private:
     void scheduleRefresh();
     void setTargetPlaylist(qint64 id);
     void updateMarks();
+    void refreshQueue();
     QList<Track> orderedPlaylistTracks(qint64 id) const;
     void sortPlaylistTracks(QList<Track> &tracks, const QString &sort) const;
     void updateCurrentPlaylistStyles();
@@ -309,6 +313,8 @@ private:
     JamController *m_jam = nullptr;
     UpdateChecker *m_updates = nullptr;
     TrackModel m_search, m_local, m_playlistTracks, m_queue, m_statsTracks;
+    QString m_queueFilter;
+    QList<int> m_queueRows;  // ligne affichée → position dans la file du lecteur
     QVariantList m_playlists, m_jobs, m_remoteYoutube, m_remoteSpotify;
     QVariantMap m_currentPlaylist;
     qint64 m_currentPlaylistId = 0;

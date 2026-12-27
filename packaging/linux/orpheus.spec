@@ -1,7 +1,7 @@
 # Paquet RPM d'Orpheus (Fedora). Construit par .github/workflows/installers.yml :
-#   rpmbuild -ba -D "orpheus_version 1.3.7" packaging/linux/orpheus.spec
+#   rpmbuild -ba -D "orpheus_version 1.4.0" packaging/linux/orpheus.spec
 # avec l'archive des sources orpheus-<version>.tar.gz dans le dossier SOURCES.
-%{!?orpheus_version: %global orpheus_version 1.3.7}
+%{!?orpheus_version: %global orpheus_version 1.4.0}
 %bcond_without tests
 
 Name:           orpheus
@@ -69,6 +69,15 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/orpheus.desktop
 %{_datadir}/icons/hicolor/scalable/apps/orpheus.svg
 
 %changelog
+* Sun Dec 27 2026 killex8569 - 1.4.0-1
+- Recherche dans la file d'attente (Ctrl+F), file et position reprises au redémarrage
+- Titres : un même morceau écrit différemment par Spotify et YouTube n'est plus téléchargé
+  deux fois ; les versions remix, live, slowed… ne remplacent plus l'original
+- Les listes gardent leur position pendant les téléchargements
+- Android : lecteur plein écran, pause pendant un appel, quand une autre application joue du
+  son ou quand le casque est débranché, en-tête des playlists défilant, menu « Ajouter à une
+  playlist » qui se referme
+
 * Tue Dec 22 2026 killex8569 - 1.3.7-1
 - Android : notification de lecture complète (pochette en fond, barre de progression,
   boutons aléatoire et répéter), aussi sur l'écran verrouillé

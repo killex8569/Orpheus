@@ -51,6 +51,35 @@ QHash<int, QByteArray> TrackModel::roleNames() const
 
 void TrackModel::setTracks(const QList<Track> &tracks, const QStringList &extra)
 {
+    // Mêmes morceaux, à une ou deux lignes près (téléchargement fini, morceau ajouté, retiré ou
+    // déplacé) : seules ces lignes changent, la vue garde sa position de défilement.
+    auto same = [](const Track &a, const Track &b) { return a.id == b.id && a.ytId == b.ytId; };
+    const int oldSize = int(m_tracks.size()), newSize = int(tracks.size());
+    int head = 0, tail = 0;
+    while (head < qMin(oldSize, newSize) && same(m_tracks[head], tracks[head]))
+        ++head;
+    while (tail < qMin(oldSize, newSize) - head && same(m_tracks[oldSize - 1 - tail], tracks[newSize - 1 - tail]))
+        ++tail;
+    const int removed = oldSize - head - tail, added = newSize - head - tail;
+    if (head + tail > 0 && removed <= 2 && added <= 2) {
+        if (removed > 0) {
+            beginRemoveRows({}, head, head + removed - 1);
+            m_tracks.remove(head, removed);
+            endRemoveRows();
+        }
+        if (added > 0) {
+            beginInsertRows({}, head, head + added - 1);
+            for (int i = 0; i < added; ++i)
+                m_tracks.insert(head + i, tracks[head + i]);
+            endInsertRows();
+        }
+        m_tracks = tracks;
+        m_extra = extra;
+        emit dataChanged(index(0), index(newSize - 1));
+        if (oldSize != newSize)
+            emit countChanged();
+        return;
+    }
     beginResetModel();
     m_tracks = tracks;
     m_extra = extra;

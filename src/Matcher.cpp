@@ -1,5 +1,6 @@
 #include "Matcher.h"
 
+#include <QRegularExpression>
 #include <QStringList>
 #include <algorithm>
 #include <cmath>
@@ -47,6 +48,52 @@ QString mainArtist(const QString &artist)
     return normalize(primaryArtist(artist));
 }
 
+// Mention (normalisée) d'une autre version : live, remix, slowed… (« edit » : voir isNeutral).
+bool isVariant(const QString &note)
+{
+    return std::any_of(kVariantWords.cbegin(), kVariantWords.cend(),
+                       [&note](const QString &w) { return w != QLatin1String("edit") && containsPhrase(note, w); });
+}
+
+// Mention qui ne change pas le morceau : invités, remaster, radio edit, film d'origine, bruit YouTube.
+bool isNeutral(const QString &note)
+{
+    static const QRegularExpression guests(QStringLiteral("^(feat|ft|featuring|with|avec|prod)\\b"));
+    static const QRegularExpression neutral(QStringLiteral(
+        "^edit$|^from\\b|\\b(remaster\\w*|(radio|single|video) edit|(radio|single|album|original) version|soundtrack|"
+        "bande originale|official|officiel|officielle|video|clip|audio|lyrics?|paroles|visuali[sz]er|hd|hq|4k|mv|explicit)\\b"));
+    return guests.match(note).hasMatch() || (!isVariant(note) && neutral.match(note).hasMatch());
+}
+
+// Sépare « Titre (mention) [mention] - mention » : renvoie le titre seul, mentions dans *notes.
+QString splitNotes(const QString &title, QStringList *notes)
+{
+    QString outside, note;
+    int depth = 0;
+    for (const QChar c : title) {
+        const bool open = c == '(' || c == '[' || c == '{';
+        const bool close = c == ')' || c == ']' || c == '}';
+        if (open && depth++ == 0)
+            continue;
+        if (close && depth > 0 && --depth == 0) {
+            notes->append(note);
+            note.clear();
+            continue;
+        }
+        if (depth > 0)
+            note += c;
+        else if (!close)
+            outside += c;
+    }
+    if (!note.isEmpty())
+        notes->append(note);  // parenthèse jamais refermée
+    static const QRegularExpression dash(QStringLiteral("\\s+[-–—]\\s+"));
+    QStringList parts = outside.split(dash);
+    const QString base = parts.takeFirst();
+    *notes += parts;
+    return base;
+}
+
 }  // namespace
 
 QString normalize(const QString &s)
@@ -68,6 +115,13 @@ QString normalize(const QString &s)
             out += ' ';
     }
     return out.simplified();
+}
+
+bool containsWords(const QString &text, const QString &query)
+{
+    const QString hay = normalize(text);
+    const QStringList words = tokens(query);
+    return std::all_of(words.cbegin(), words.cend(), [&hay](const QString &w) { return hay.contains(w); });
 }
 
 QString primaryArtist(const QString &artist)
@@ -107,6 +161,20 @@ QString stripDecorations(const QString &s)
     return r.trimmed();
 }
 
+// Titre sans décorations, sauf celles d'une autre version : « Titre (Slowed) » n'est pas « Titre ».
+static QString cleanTitle(const QString &title)
+{
+    QString out = stripDecorations(title);
+    QStringList notes;
+    splitNotes(title, &notes);
+    for (const QString &n : std::as_const(notes)) {
+        const QString key = normalize(n);
+        if (!out.isEmpty() && isVariant(key) && !isNeutral(key) && !containsPhrase(normalize(out), key))
+            out += " (" + n.trimmed() + ')';
+    }
+    return out;
+}
+
 QPair<QString, QString> splitYoutubeTitle(const QString &title, const QString &channel)
 {
     QString channelArtist = channel;
@@ -124,12 +192,12 @@ QPair<QString, QString> splitYoutubeTitle(const QString &title, const QString &c
             const QString chan = normalize(channelArtist);
             if (!chan.isEmpty() && normalize(stripDecorations(t)) == chan && normalize(a) != chan)
                 std::swap(a, t);
-            t = stripDecorations(t);
+            t = cleanTitle(t);
             if (!a.isEmpty() && !t.isEmpty())
                 return {a, t};
         }
     }
-    return {channelArtist, stripDecorations(title)};
+    return {channelArtist, cleanTitle(title)};
 }
 
 QString matchKey(const QString &artist, const QString &title)
@@ -140,10 +208,17 @@ QString matchKey(const QString &artist, const QString &title)
         a = split.first;
         t = split.second;
     }
-    const QString nt = normalize(stripDecorations(t));
+    QStringList notes, kept;
+    const QString nt = normalize(stripDecorations(splitNotes(t, &notes)));
     if (nt.isEmpty())
         return {};
-    return mainArtist(a) + '|' + nt;
+    // « Titre (Slowed) » et « Titre - Slowed » : même clé, différente de celle de « Titre ».
+    for (const QString &n : std::as_const(notes))
+        if (const QString key = normalize(n); !key.isEmpty() && !isNeutral(key) && !kept.contains(key))
+            kept << key;
+    kept.sort();
+    kept.prepend(nt);
+    return mainArtist(a) + '|' + kept.join(' ');
 }
 
 double score(const QString &artist, const QString &title, double duration, const Candidate &c)

@@ -37,7 +37,9 @@ ListView {
     }
 
     Text {
-        anchors.centerIn: parent
+        parent: list.headerItem || list  // avec un en-tête défilant : juste en dessous
+        x: (list.width - width) / 2
+        y: list.headerItem ? list.headerItem.height + 40 : (list.height - height) / 2
         visible: list.count === 0
         text: list.emptyText
         color: OTheme.muted
@@ -64,6 +66,7 @@ ListView {
 
         width: ListView.view.width
         height: 58
+        Accessible.name: title + ", " + artist
         hoverEnabled: true
         topPadding: 0
         bottomPadding: 0
@@ -153,7 +156,8 @@ ListView {
                             "downloading": ["téléchargement", OTheme.accent2],
                             "failed": ["échec", OTheme.err]
                         })[row.trackState]
-                        visible: info !== undefined
+                        // Téléphone : « local » devient une icône devant l'artiste, le titre garde la place.
+                        visible: info !== undefined && !(OTheme.mobile && row.trackState === "ready")
                         x: titleText.width + 8
                         anchors.verticalCenter: titleText.verticalCenter
                         width: badge.implicitWidth + 12
@@ -172,16 +176,23 @@ ListView {
                         ToolTip.text: row.trackState === "failed" ? row.error : row.quality
                     }
                 }
-                Text {
-                    text: row.artist + (list.narrow && row.extra !== "" ? "  ·  " + row.extra : "")
-                          + (list.narrow && row.styles && row.styles.length > 0 ? "  ·  " + row.styles.slice(0, 2).join(", ") : "")
-                          + (!row.marked ? ""
-                          : row.inPlaylist === "same" ? "  ·  ✓ déjà dans " + list.marksTarget
-                          : "  ·  ✓ une version est déjà dans " + list.marksTarget)
-                    color: OTheme.muted
-                    font.pixelSize: 12
-                    elide: Text.ElideRight
-                    Layout.fillWidth: true
+                RowLayout {
+                    spacing: 5
+                    Icon {
+                        visible: OTheme.mobile && row.trackState === "ready"
+                        iconName: "disk"; size: 11; color: OTheme.ok
+                    }
+                    Text {
+                        text: row.artist + (list.narrow && row.extra !== "" ? "  ·  " + row.extra : "")
+                              + (list.narrow && row.styles && row.styles.length > 0 ? "  ·  " + row.styles.slice(0, 2).join(", ") : "")
+                              + (!row.marked ? ""
+                              : row.inPlaylist === "same" ? "  ·  ✓ déjà dans " + list.marksTarget
+                              : "  ·  ✓ une version est déjà dans " + list.marksTarget)
+                        color: OTheme.muted
+                        font.pixelSize: 12
+                        elide: Text.ElideRight
+                        Layout.fillWidth: true
+                    }
                 }
             }
             Text {
@@ -265,6 +276,8 @@ ListView {
         menu.popup()
     }
 
+    function addToPlaylist(row, playlistId) { backend.trackAction(listName, row, "addTo", playlistId) }
+
     Menu {
         id: menu
         MenuItem { text: backend.jam.active && !menu.inQueue ? "Lire (ajouter au Jam)" : "Lire"
@@ -287,7 +300,9 @@ ListView {
                     enabled: mark === ""
                     text: modelData.name + (mark === "same" ? "   ✓ déjà dedans"
                                             : mark === "similar" ? "   ✓ une version y est déjà" : "")
-                    onTriggered: backend.trackAction(list.listName, list.menuRow, "addTo", modelData.id)
+                    // Différé : l'ajout recrée ces entrées, et le menu resterait ouvert si celle-ci
+                    // était détruite pendant son propre clic.
+                    onTriggered: Qt.callLater(list.addToPlaylist, list.menuRow, modelData.id)
                 }
                 onObjectAdded: (i, o) => playlistMenu.insertItem(i, o)
                 onObjectRemoved: (i, o) => playlistMenu.removeItem(o)

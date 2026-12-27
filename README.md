@@ -44,6 +44,8 @@ Download `Orpheus-x.y.z-android-arm64.apk` from the [latest release](https://git
 
 On a phone, the sidebar becomes a drawer (☰), a tap plays a track and a long press opens its menu. Playback goes on in the background, with a notification (cover art, seek bar, shuffle and repeat) and lock-screen and headset controls, kept in Quick Settings after a long pause; the Back key goes back to the search, then sends Orpheus to the background while music plays.
 
+Tap the cover or the title in the player bar to open the full-screen player. Orpheus pauses during a call (then resumes), when another app plays music, and when headphones are unplugged. Its data is left out of Google's backup: uninstalling the app deletes your playlists.
+
 Android does not let an app read the browser's cookies, so Paramètres → Spotify opens Spotify's login page inside Orpheus and keeps only the `sp_dc` cookie. A playlist's folder must be inside the phone's `Music` folder: writing anywhere on the phone would need access to all files.
 
 Not available on Android: "Mon compte YouTube" and the audio output settings.
@@ -68,6 +70,7 @@ The installers are built by `.github/workflows/installers.yml` (MSYS2 + Inno Set
 - **Sidebar**: the "Musique" and "Playlists" sections fold like Discord categories (click the title); a folded section still shows the open item and anything that needs attention (Jam in progress, update available). The state is remembered. Every playlist, "Cache local" included, can be reordered by drag and drop, or right-click → Monter/Descendre.
 - **Folder per playlist**: on a playlist's page, "Choisir un dossier…" stores its tracks in a folder of your choice (another disk, your Music folder…), named `Artist - Title [id].opus`. Already downloaded tracks are moved there, and new ones follow. A track in several playlists that have a folder goes to the first of them in the sidebar order. "Par défaut" moves them back into Orpheus's library. Orpheus only moves its own files and never overwrites an existing one.
   To avoid duplicates, search results already in the playlist you are filling (the last one opened or added to) are greyed out, including other versions of the same title. In "Ajouter à une playlist", playlists that already contain the track are disabled.
+- **Queue**: searchable by title, artist, album or style; the queue, the current track and its position are restored (paused) at the next launch.
 - **Shuffle**: the "Aléatoire" button in a playlist is a toggle. When it is on, the **whole** playlist is shuffled. When it is off, the original order comes back and playback continues from the current track.
 - **Imports**:
   - YouTube / YouTube Music playlist from a link, or from your account (cookies of the selected browser);
@@ -82,7 +85,7 @@ The installers are built by `.github/workflows/installers.yml` (MSYS2 + Inno Set
   Security: the code never travels in clear (challenge-response), 3 wrong codes block the device for the rest of the Jam, and the host only answers name lookups from its own local network, never from a blocked device, and at a limited rate. If two Jams answer to the same name, Orpheus refuses to pick one; creating a Jam checks that the name is free first.
 - **Statistics**: a play counts once **more than half** of the track has really been listened to (pauses and seeks excluded). The view shows listening time, plays, distinct tracks and artists, a top artists list (grouped regardless of case or "feat."), and top tracks, over 7 days, 30 days, 12 months, or all time.
 - **Quality**: the best audio stream (Opus ~130-160 kb/s, 256 kb/s with YouTube Premium) is kept without re-encoding. Exclusive (bit-perfect) mode is available. Note: LDAC is a Bluetooth codec, not a file quality setting.
-- **Shortcuts**: `Space` play/pause, `Ctrl+K` search, `←/→` ±10 s, `Shift+←/→` previous/next, `↑/↓` volume, `S` shuffle, `R` repeat, multimedia keys.
+- **Shortcuts**: `Space` play/pause, `Ctrl+K` search, `Ctrl+F` search in the open playlist or the queue, `←/→` ±10 s, `Shift+←/→` previous/next, `↑/↓` volume, `S` shuffle, `R` repeat, multimedia keys.
 
 ## How a track loads
 

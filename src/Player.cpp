@@ -2,6 +2,9 @@
 
 #include <QCoreApplication>
 #include <QDebug>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
 #include <QRandomGenerator>
 
 #include "AudioEngine.h"
@@ -35,6 +38,8 @@ Player::Player(Database *db, Downloader *dl, YtDlp *yt, QObject *parent)
         m_loading = false;
         m_consecutiveErrors = 0;
         m_status.clear();
+        if (const double at = std::exchange(m_resumeAt, 0); at > 0)
+            m_engine->seek(at);
         emit stateChanged();
         prefetchNext();
     });
@@ -66,7 +71,15 @@ Player::Player(Database *db, Downloader *dl, YtDlp *yt, QObject *parent)
     connect(qApp, &QCoreApplication::aboutToQuit, this, [this, saveVolume] {
         if (m_volumeSave.isActive())
             saveVolume();
+        saveQueue();
     });
+    // File gardée d'une session à l'autre : écrite peu après chaque changement, car Android
+    // peut arrêter l'application sans prévenir.
+    m_queueSave.setSingleShot(true);
+    m_queueSave.setInterval(500);
+    connect(&m_queueSave, &QTimer::timeout, this, &Player::saveQueue);
+    for (auto signal : {&Player::queueChanged, &Player::trackChanged})
+        connect(this, signal, &m_queueSave, qOverload<>(&QTimer::start));
     m_listenTimer.setInterval(1000);
     connect(&m_listenTimer, &QTimer::timeout, this, &Player::trackListening);
     m_listenTimer.start();
@@ -87,6 +100,8 @@ void Player::trackListening()
             m_listened += delta;
     }
     m_lastPos = pos;
+    if (qAbs(pos - m_savedPos) >= 10)
+        saveQueue();
     const double dur = m_duration > 0 ? m_duration : t->duration;
     if (!m_playRow && dur > 0 && m_listened >= dur * 0.5) {
         m_playRow = m_db->recordPlay(t->id, m_listened);
@@ -125,7 +140,7 @@ std::optional<Track> Player::current() const
 
 double Player::position() const
 {
-    return m_source.isEmpty() ? 0 : m_engine->position();
+    return m_source.isEmpty() ? m_resumeAt : m_engine->position();
 }
 
 void Player::setStatus(const QString &s)
@@ -152,6 +167,7 @@ void Player::load(int index, bool resetRetry)
     m_waitingDownload = 0;
     m_streamFallback.stop();
     m_loading = true;
+    m_resumeAt = 0;
     if (resetRetry)
         m_retried = false;
     // Toujours relire la base : le morceau a pu être téléchargé entre-temps.
@@ -386,8 +402,11 @@ void Player::toggle()
 {
     if (m_source.isEmpty()) {
         // File remplie par « Ajouter à la file » sans morceau en cours : on part du premier.
-        if (!m_loading)
+        if (!m_loading) {
+            const double at = m_resumeAt;
             load(qMax(0, m_index), true);
+            m_resumeAt = at;
+        }
         return;
     }
     m_engine->togglePause();
@@ -523,6 +542,57 @@ void Player::clearQueue()
     bumpQueue();
 }
 
+void Player::saveQueue()
+{
+    m_queueSave.stop();
+    if (m_external)
+        return;  // file du Jam : celle d'avant reste enregistrée
+    auto ids = [](const QList<Track> &tracks) {
+        QJsonArray a;
+        for (const Track &t : tracks)
+            a.append(t.id);
+        return a;
+    };
+    QJsonArray browse;
+    for (qint64 id : std::as_const(m_browseOnly))
+        browse.append(id);
+    m_savedPos = position();
+    const QJsonObject o{{"queue", ids(m_queue)}, {"original", ids(m_unshuffled)}, {"browse", browse},
+                        {"index", m_index}, {"shuffle", m_shuffle}, {"repeat", m_repeat}};
+    m_db->setSetting("queue", QString::fromUtf8(QJsonDocument(o).toJson(QJsonDocument::Compact)));
+    m_db->setSetting("queue_position", QString::number(m_savedPos));
+}
+
+void Player::restoreQueue()
+{
+    const QJsonObject o = QJsonDocument::fromJson(m_db->setting("queue").toUtf8()).object();
+    const int saved = o["index"].toInt(-1);
+    int i = 0;
+    for (const QJsonValue &v : o["queue"].toArray()) {
+        const auto t = m_db->track(v.toInteger());
+        if (t && i == saved)
+            m_index = int(m_queue.size());
+        if (t)
+            m_queue.append(*t);
+        ++i;
+    }
+    if (m_queue.isEmpty())
+        return;
+    for (const QJsonValue &v : o["original"].toArray())
+        if (const auto t = m_db->track(v.toInteger()))
+            m_unshuffled.append(*t);
+    for (const QJsonValue &v : o["browse"].toArray())
+        m_browseOnly.insert(v.toInteger());
+    m_shuffle = o["shuffle"].toBool();
+    m_repeat = qBound(0, o["repeat"].toInt(), 2);
+    if (const auto t = current()) {
+        m_duration = t->duration;
+        m_resumeAt = m_db->setting("queue_position").toDouble();
+    }
+    bumpQueue();
+    emit trackChanged();
+}
+
 void Player::setExternalControl(bool on)
 {
     m_external = on;
@@ -557,6 +627,7 @@ void Player::stop()
 {
     finishListening();
     ++m_generation;
+    m_resumeAt = 0;
     m_waitingDownload = 0;
     m_streamFallback.stop();
     m_engine->stop();

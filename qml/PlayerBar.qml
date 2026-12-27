@@ -5,8 +5,11 @@ import QtQuick.Layouts
 Rectangle {
     id: root
     color: OTheme.panel
-    property bool lyricsOpen: false
-    signal toggleLyrics()
+    property string view
+    signal toggleView(string view)
+    // Lecteur plein écran (téléphone).
+    readonly property bool expanded: fullPlayer.item !== null && fullPlayer.item.opened
+    function collapse() { fullPlayer.item.close() }
 
     function fmt(s) {
         if (!(s > 0)) return "0:00"
@@ -26,7 +29,7 @@ Rectangle {
         Image {
             anchors.fill: parent
             source: backend.cover
-            sourceSize: Qt.size(116, 116)
+            sourceSize: Qt.size(parent.size * 2, parent.size * 2)
             fillMode: Image.PreserveAspectCrop
             asynchronous: true
         }
@@ -70,6 +73,8 @@ Rectangle {
         implicitHeight: 42
         hoverEnabled: true
         focusPolicy: Qt.NoFocus
+        Accessible.role: Accessible.Button
+        Accessible.name: backend.paused ? "Lecture" : "Pause"
         onClicked: backend.togglePlay()
         background: Rectangle {
             radius: playBtn.width / 2
@@ -154,6 +159,7 @@ Rectangle {
         }
         BarSlider {
             id: seek
+            Accessible.name: "Position dans le morceau"
             Layout.fillWidth: true
             from: 0
             to: Math.max(1, backend.duration)
@@ -221,9 +227,9 @@ Rectangle {
             IconButton {
                 iconName: "lyrics"
                 iconSize: 17
-                active: root.lyricsOpen
+                active: root.view === "lyrics"
                 tip: "Paroles (L)"
-                onClicked: root.toggleLyrics()
+                onClicked: root.toggleView("lyrics")
             }
             Text {
                 visible: backend.quality !== "" && root.width >= 1080
@@ -243,6 +249,7 @@ Rectangle {
             }
             BarSlider {
                 id: vol
+                Accessible.name: "Volume"
                 Layout.preferredWidth: root.width < 1000 ? 92 : 120
                 Layout.minimumWidth: 76
                 Layout.maximumWidth: 120
@@ -261,18 +268,30 @@ Rectangle {
         anchors.fill: parent
         anchors.leftMargin: 12
         anchors.rightMargin: 8
-        anchors.topMargin: 10
-        anchors.bottomMargin: 4
+        anchors.topMargin: 6
+        anchors.bottomMargin: 2
         spacing: 2
         RowLayout {
             Layout.fillWidth: true
-            spacing: 10
-            Cover { size: 46 }
-            TrackInfo {}
-            IconButton { iconName: "lyrics"; iconSize: 18; active: root.lyricsOpen; onClicked: root.toggleLyrics() }
-            IconButton { iconName: "prev"; iconSize: 20; color: OTheme.text; onClicked: backend.prev() }
-            PlayButton { implicitWidth: 40; implicitHeight: 40 }
-            IconButton { iconName: "next"; iconSize: 20; color: OTheme.text; onClicked: backend.next() }
+            spacing: 2
+            // Pochette et titre : ouvrent le lecteur plein écran.
+            AbstractButton {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 52
+                enabled: backend.hasTrack
+                focusPolicy: Qt.NoFocus
+                Accessible.name: "Ouvrir le lecteur : " + backend.title
+                onClicked: fullPlayer.item.open()
+                contentItem: RowLayout {
+                    spacing: 10
+                    Cover { size: 46 }
+                    TrackInfo {}
+                }
+            }
+            IconButton { iconName: "queue"; iconSize: 20; active: root.view === "queue"; tip: "File d'attente"; onClicked: root.toggleView("queue") }
+            IconButton { iconName: "prev"; iconSize: 20; color: OTheme.text; tip: "Précédent"; onClicked: backend.prev() }
+            PlayButton {}
+            IconButton { iconName: "next"; iconSize: 20; color: OTheme.text; tip: "Suivant"; onClicked: backend.next() }
         }
         RowLayout {
             Layout.fillWidth: true
@@ -280,6 +299,79 @@ Rectangle {
             ShuffleButton {}
             SeekRow { Layout.fillWidth: true }
             RepeatButton {}
+        }
+    }
+
+    // ---------- Téléphone : lecteur plein écran (se ferme en glissant vers le bas) ----------
+    Loader {
+        id: fullPlayer
+        active: OTheme.mobile
+        sourceComponent: Drawer {
+            id: sheet
+            edge: Qt.BottomEdge
+            dragMargin: 0  // le bas de l'écran reste au geste d'accueil d'Android
+            width: parent ? parent.width : 0
+            height: parent ? parent.height : 0
+            background: Rectangle { color: OTheme.bg }
+            function show(view) {
+                close()
+                if (root.view !== view)
+                    root.toggleView(view)
+            }
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 20
+                anchors.topMargin: 8
+                spacing: 14
+                RowLayout {
+                    Layout.fillWidth: true
+                    IconButton { iconName: "chevron-down"; iconSize: 22; tip: "Fermer le lecteur"; onClicked: sheet.close() }
+                    Text {
+                        text: "Lecture en cours"
+                        color: OTheme.muted; font.pixelSize: 13
+                        horizontalAlignment: Text.AlignHCenter
+                        Layout.fillWidth: true
+                    }
+                    Item { implicitWidth: 44 }  // équilibre le bouton de gauche
+                }
+                Item { Layout.fillHeight: true }
+                Cover {
+                    size: Math.max(80, Math.min(sheet.width - 40, sheet.height - 400))
+                    Layout.alignment: Qt.AlignHCenter
+                }
+                Item { Layout.fillHeight: true }
+                Text {
+                    text: backend.title
+                    color: OTheme.text; font.pixelSize: 22; font.weight: Font.Bold
+                    wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight
+                    Layout.fillWidth: true
+                }
+                Text {
+                    text: backend.artist
+                    color: OTheme.muted; font.pixelSize: 15
+                    elide: Text.ElideRight
+                    Layout.fillWidth: true
+                }
+                SeekRow { Layout.fillWidth: true }
+                RowLayout {
+                    Layout.fillWidth: true
+                    ShuffleButton {}
+                    Item { Layout.fillWidth: true }
+                    IconButton { iconName: "prev"; iconSize: 26; color: OTheme.text; tip: "Précédent"; onClicked: backend.prev() }
+                    Item { Layout.fillWidth: true }
+                    PlayButton { implicitWidth: 64; implicitHeight: 64 }
+                    Item { Layout.fillWidth: true }
+                    IconButton { iconName: "next"; iconSize: 26; color: OTheme.text; tip: "Suivant"; onClicked: backend.next() }
+                    Item { Layout.fillWidth: true }
+                    RepeatButton {}
+                }
+                RowLayout {
+                    Layout.alignment: Qt.AlignHCenter
+                    spacing: 10
+                    PillButton { text: "Paroles"; iconName: "lyrics"; implicitHeight: 44; onClicked: sheet.show("lyrics") }
+                    PillButton { text: "File d'attente"; iconName: "queue"; implicitHeight: 44; onClicked: sheet.show("queue") }
+                }
+            }
         }
     }
 }

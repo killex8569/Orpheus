@@ -51,10 +51,46 @@ private slots:
         QCOMPARE(normalize("Beyoncé & JAY-Z"), QString("beyonce and jay z"));
     }
 
+    void containsWordsForFilters()
+    {
+        QVERIFY(containsWords("Bécane - A COLORS SHOW Yamê", "yame BECANE"));
+        QVERIFY(!containsWords("Bécane Yamê", "becane booba"));
+        QVERIFY(containsWords("Bécane", "  "));
+    }
     void matchKeyStableAcrossSources()
     {
         QCOMPARE(matchKey("Daft Punk", "One More Time"), matchKey("", "Daft Punk - One More Time (Official Video)"));
         QCOMPARE(matchKey("Gims, Vianney", "La même"), matchKey("GIMS", "La Même (feat. Vianney)"));
+        // Spotify écrit « Titre - mention », YouTube Music « Titre (mention) ».
+        const QString levels = matchKey("Avicii", "Levels");
+        QCOMPARE(matchKey("Avicii", "Levels - Radio Edit"), levels);
+        QCOMPARE(matchKey("Avicii", "Levels (Radio Edit)"), levels);
+        QCOMPARE(matchKey("Avicii", "Levels - 2012 Remaster"), levels);
+        QCOMPARE(matchKey("SZA", "All The Stars (with SZA) - From \"Black Panther\""), matchKey("SZA", "All The Stars (From \"X\")"));
+        QCOMPARE(matchKey("A", "Nevada - Slowed + Reverb"), matchKey("A", "Nevada (Slowed + Reverb)"));
+        QCOMPARE(matchKey("A", "Dancin (Krono Remix) - Radio Edit"), matchKey("A", "Dancin - Krono Remix"));
+        // Une autre version, ou un autre mouvement, n'est pas le même morceau.
+        QVERIFY(matchKey("A", "worry (Slowed)") != matchKey("A", "worry"));
+        QVERIFY(matchKey("A", "Dancin - Krono Remix") != matchKey("A", "Dancin (Autre Remix)"));
+        QVERIFY(matchKey("A", "Song (Live Video)") != matchKey("A", "Song"));
+        QVERIFY(matchKey("V", "Les quatre saisons - Printemps") != matchKey("V", "Les quatre saisons - Hiver"));
+        QVERIFY(!matchKey("A", "Titre (jamais fermé").isEmpty());
+        QCOMPARE(splitYoutubeTitle("A - worry (Slowed) [Official Audio]", "A").second, QString("worry (Slowed)"));
+    }
+
+    void matchKeyMigration()
+    {
+        QTemporaryDir dir;
+        const QString path = dir.filePath("m.db");
+        Database db;
+        QVERIFY(db.open(path, nullptr));
+        const Track a = db.upsertTrack(input("aaaaaaaaaaa", "Avicii", "Levels - Radio Edit"));
+        QSqlQuery q(QSqlDatabase::database("orpheus"));
+        QVERIFY(q.exec("UPDATE tracks SET match_key = 'avicii|levels radio edit'"));
+        db.removeSetting("match_key_version");
+        QVERIFY(!db.findLocalMatch({}, "Avicii", "Levels"));
+        QVERIFY(db.open(path, nullptr));
+        QCOMPARE(db.findLocalMatch({}, "Avicii", "Levels")->id, a.id);
     }
 
     void splitUsesTopicChannel()

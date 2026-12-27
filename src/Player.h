@@ -61,6 +61,8 @@ public:
     void moveItem(int from, int to);
     void clearQueue();
     void refreshTrack(const Track &t);
+    // File, morceau et position de la dernière session, en pause.
+    void restoreQueue();
 
     // Pilotage externe (Jam) : pas d'enchaînement automatique, chargement en pause
     // (le départ est donné par le Jam), aléatoire et répétition désactivés.
@@ -99,6 +101,7 @@ private:
     void finishListening();
     void shuffleQueue();
     void unshuffleQueue();
+    void saveQueue();
 
     Database *m_db;
     Downloader *m_dl;
@@ -123,6 +126,9 @@ private:
     int m_queueVersion = 0;
     QTimer m_streamFallback;
     QTimer m_volumeSave;
+    QTimer m_queueSave;
+    double m_resumeAt = 0;   // position à reprendre au prochain départ (file restaurée)
+    double m_savedPos = 0;   // dernière position écrite en base
     bool m_external = false;
     double m_speed = 1.0;  // volume enregistré une fois le curseur relâché
     // Temps réellement écouté du morceau en cours (sauts et pauses exclus).

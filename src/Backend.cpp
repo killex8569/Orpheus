@@ -16,6 +16,12 @@
 #include "AndroidBridge.h"
 #endif
 
+// Recherche dans une playlist ou dans la file d'attente.
+static bool matchesFilter(const Track &t, const QString &filter)
+{
+    return Matcher::containsWords(t.title + ' ' + t.artist + ' ' + t.album + ' ' + t.styles.join(' '), filter);
+}
+
 Backend::Backend(const Paths &paths, QObject *parent)
     : QObject(parent), m_paths(paths), m_search(&m_paths), m_local(&m_paths), m_playlistTracks(&m_paths), m_queue(&m_paths),
       m_statsTracks(&m_paths)
@@ -77,8 +83,7 @@ bool Backend::init(QString *error)
     connect(m_player, &Player::trackChanged, this, &Backend::trackChanged);
     connect(m_player, &Player::trackChanged, this, &Backend::playerChanged);
     connect(m_player, &Player::queueChanged, this, [this] {
-        m_queue.setTracks(m_player->queue());
-        emit trackChanged();
+        refreshQueue();
     });
     connect(m_player, &Player::trackChanged, this, [this] { m_lyrics->setCurrent(m_player->current(), m_player->duration()); });
     connect(m_lyrics, &LyricsService::changed, this, &Backend::lyricsChanged);
@@ -145,6 +150,7 @@ bool Backend::init(QString *error)
     m_targetPlaylistId = m_db.setting("target_playlist").toLongLong();
     refreshPlaylists();
     refreshJobs();
+    m_player->restoreQueue();
     m_yt->selectNewest([this](QString v) {
         m_ytdlpVersion = v;
         emit accountsChanged();
@@ -395,7 +401,7 @@ void Backend::play(const QString &list, int row)
         return;
     }
     if (list == "queue") {
-        m_player->jump(row);
+        m_player->jump(m_queueRows.value(row, -1));
         return;
     }
     if (list == "playlist") {
@@ -510,12 +516,12 @@ void Backend::trackAction(const QString &list, int row, const QString &action, c
         openPlaylist(m_currentPlaylistId);
         scheduleRefresh();
     } else if (action == "removeFromQueue") {
-        m_player->removeAt(row);
+        m_player->removeAt(m_queueRows.value(row, -1));
     } else if (action == "moveUp" || action == "moveDown") {
         const int to = action == "moveUp" ? row - 1 : row + 1;
         if (to < 0 || to >= m->count())
             return;
-        if (list == "queue") {
+        if (list == "queue" && m_queueFilter.isEmpty()) {
             m_player->moveItem(row, to);
         } else if (list == "playlist" && m_playlistFilter.isEmpty() && m_playlistStyleFilter.isEmpty()
                    && m_playlistSort == QLatin1String("order")) {
@@ -570,6 +576,29 @@ void Backend::clearQueue()
 {
     if (!jamBlocks())
         m_player->clearQueue();
+}
+
+void Backend::filterQueue(const QString &text)
+{
+    const QString f = text.trimmed();
+    if (f == m_queueFilter)
+        return;
+    m_queueFilter = f;
+    refreshQueue();
+}
+
+void Backend::refreshQueue()
+{
+    const QList<Track> &all = m_player->queue();
+    QList<Track> shown;
+    m_queueRows.clear();
+    for (int i = 0; i < all.size(); ++i)
+        if (matchesFilter(all[i], m_queueFilter)) {
+            shown.append(all[i]);
+            m_queueRows.append(i);
+        }
+    m_queue.setTracks(shown);
+    emit trackChanged();
 }
 
 void Backend::addToJam(const QList<Track> &tracks)
@@ -787,11 +816,7 @@ void Backend::openPlaylist(qint64 id)
     }
     sortPlaylistTracks(tracks, m_playlistSort);
     if (!m_playlistFilter.isEmpty()) {
-        const QStringList words = Matcher::normalize(m_playlistFilter).split(' ', Qt::SkipEmptyParts);
-        tracks.removeIf([&words](const Track &t) {
-            const QString hay = Matcher::normalize(t.title + ' ' + t.artist + ' ' + t.album + ' ' + t.styles.join(' '));
-            return !std::all_of(words.cbegin(), words.cend(), [&hay](const QString &w) { return hay.contains(w); });
-        });
+        tracks.removeIf([this](const Track &t) { return !matchesFilter(t, m_playlistFilter); });
     }
     m_playlistTracks.setTracks(tracks);
     emit currentPlaylistChanged();

@@ -111,7 +111,9 @@ ScrollView {
         Text {
             visible: (scroll.st.plays || 0) === 0
             Layout.topMargin: 30
-            Layout.alignment: Qt.AlignHCenter
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignHCenter
+            wrapMode: Text.WordWrap
             text: "Aucune écoute comptée sur cette période pour le moment."
             color: OTheme.muted
             font.pixelSize: 14

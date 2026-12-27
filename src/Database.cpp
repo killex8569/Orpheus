@@ -164,6 +164,17 @@ bool Database::open(const QString &path, QString *error)
     m_settings.clear();
     for (QSqlQuery st = exec(d, "SELECT key, value FROM settings"); st.next();)
         m_settings.insert(st.value(0).toString(), st.value(1).toString());
+    // Clés « artiste|titre » calculées par une ancienne règle : refaites une fois. Les
+    // correspondances mémorisées (simple cache) repartent de zéro : leur titre n'est pas connu.
+    if (setting("match_key_version").toInt() != Matcher::kKeyVersion) {
+        d.transaction();
+        const QList<Track> all = queryTracks(QStringLiteral("SELECT %1 FROM tracks").arg(kTrackCols));
+        for (const Track &t : all)
+            exec(d, "UPDATE tracks SET match_key = ? WHERE id = ?", {nullable(Matcher::matchKey(t.artist, t.title)), t.id});
+        exec(d, "DELETE FROM match_cache");
+        setSetting("match_key_version", QString::number(Matcher::kKeyVersion));
+        d.commit();
+    }
     // Ordre des playlists choisi par l'utilisateur (ajouté en 1.0.2) ; les playlists
     // existantes gardent leur ordre d'origine (« Cache local », puis ordre alphabétique).
     // Dossier choisi pour les fichiers d'une playlist (1.2.0 ; vide = bibliothèque d'Orpheus).

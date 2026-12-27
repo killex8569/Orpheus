@@ -5,10 +5,16 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
 import android.graphics.Bitmap;
 import android.graphics.drawable.Icon;
+import android.media.AudioAttributes;
+import android.media.AudioFocusRequest;
+import android.media.AudioManager;
 import android.media.MediaMetadata;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
@@ -41,6 +47,54 @@ public class OrpheusService extends Service {
     MediaSession session;
     private PowerManager.WakeLock wakeLock;
 
+    // Son partagé avec les autres applications : pause pendant un appel (puis reprise), et pause
+    // définitive si une autre application lance sa musique. Android baisse lui-même le volume
+    // pour les sons courts (notifications, GPS).
+    private AudioManager audio;
+    private AudioFocusRequest focusRequest;
+    private boolean hasFocus;
+    private boolean interrupted;    // une autre application a pris le son : pause demandée
+    private boolean resumeOnFocus;  // coupé par un appel : la lecture reprendra après
+
+    private void onFocusChange(int change) {
+        if (change == AudioManager.AUDIOFOCUS_GAIN) {
+            hasFocus = true;
+            if (resumeOnFocus)
+                OrpheusAndroid.command("play");
+            resumeOnFocus = false;
+            interrupted = false;
+        } else if (change == AudioManager.AUDIOFOCUS_LOSS || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+            hasFocus = false;
+            interrupted = playing;
+            resumeOnFocus = playing && change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT;
+            OrpheusAndroid.command("pause");
+        }
+    }
+
+    private void updateFocus() {
+        if (interrupted && playing) {
+            // Pause pas encore faite : ignorée pendant le chargement d'un morceau, on la redemande.
+            OrpheusAndroid.command("pause");
+            return;
+        }
+        if (resumeOnFocus)
+            return;  // en attente de la fin de l'appel
+        interrupted = false;
+        if (playing && !hasFocus) {
+            hasFocus = audio.requestAudioFocus(focusRequest) == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
+            if (!hasFocus)
+                OrpheusAndroid.command("pause");
+        } else if (!playing && hasFocus) {
+            audio.abandonAudioFocusRequest(focusRequest);
+            hasFocus = false;
+        }
+    }
+
+    // Casque débranché ou Bluetooth coupé : pause, au lieu de continuer sur le haut-parleur.
+    private final BroadcastReceiver noisyReceiver = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) { OrpheusAndroid.command("pause"); }
+    };
+
     @Override
     public void onCreate() {
         super.onCreate();
@@ -62,6 +116,15 @@ public class OrpheusService extends Service {
         // Téléchargements et lecture continuent écran éteint.
         wakeLock = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "orpheus:playback");
         wakeLock.setReferenceCounted(false);
+        audio = getSystemService(AudioManager.class);
+        focusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(new AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build())
+            .setOnAudioFocusChangeListener(this::onFocusChange)
+            .build();
+        registerReceiver(noisyReceiver, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
     }
 
     @Override
@@ -122,6 +185,7 @@ public class OrpheusService extends Service {
             startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
         else
             startForeground(NOTIFICATION_ID, notification);
+        updateFocus();  // après startForeground : exigé par Android 15
         if (playing)
             wakeLock.acquire();
         else if (wakeLock.isHeld())
@@ -143,6 +207,8 @@ public class OrpheusService extends Service {
     @Override
     public void onDestroy() {
         instance = null;
+        unregisterReceiver(noisyReceiver);
+        audio.abandonAudioFocusRequest(focusRequest);
         if (wakeLock.isHeld())
             wakeLock.release();
         session.release();

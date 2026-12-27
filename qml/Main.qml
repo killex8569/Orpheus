@@ -39,16 +39,17 @@ ApplicationWindow {
     property string previousView: "search"
     property var previousPlaylistId: 0
 
-    // Bouton « Paroles » : ouvre la vue, ou revient à la vue précédente.
-    function toggleLyrics() {
-        if (view === "lyrics")
+    // Boutons « Paroles » et « File d'attente » : ouvrent la vue, ou reviennent à la précédente.
+    readonly property var overlayViews: ["lyrics", "queue"]
+    function toggleView(v) {
+        if (view === v)
             navigate(previousView, previousPlaylistId)
         else
-            navigate("lyrics", 0)
+            navigate(v, 0)
     }
 
     function navigate(v, id) {
-        if (v === "lyrics" && view !== "lyrics") {
+        if (overlayViews.includes(v) && !overlayViews.includes(view)) {
             previousView = view
             previousPlaylistId = playlistId
         }
@@ -77,6 +78,9 @@ ApplicationWindow {
         } else if (deleteDialog.opened) {
             close.accepted = false
             deleteDialog.reject()
+        } else if (player.expanded) {
+            close.accepted = false
+            player.collapse()
         } else if (drawer.item && drawer.item.opened) {
             close.accepted = false
             drawer.item.close()
@@ -326,10 +330,11 @@ ApplicationWindow {
 
     // ---------- Raccourcis ----------
     Shortcut { sequence: "Ctrl+K"; onActivated: win.navigate("search", 0) }
-    // Dans une playlist, Ctrl+F cherche dans la playlist ; ailleurs, recherche en ligne.
+    // Dans une playlist ou la file d'attente, Ctrl+F cherche dedans ; ailleurs, recherche en ligne.
     Shortcut {
         sequences: ["Ctrl+F"]
-        onActivated: win.view === "playlist" ? playlistView.focusFilter() : win.navigate("search", 0)
+        onActivated: win.view === "playlist" ? playlistView.focusFilter()
+                   : win.view === "queue" ? queueView.focusFilter() : win.navigate("search", 0)
     }
     // Les raccourcis à une touche ne s'appliquent pas pendant la saisie de texte.
     readonly property bool typing: activeFocusItem instanceof TextInput || activeFocusItem instanceof TextEdit
@@ -345,7 +350,7 @@ ApplicationWindow {
     Shortcut { sequence: "Down"; enabled: !win.typing; onActivated: backend.setVolume(backend.volume - 5) }
     Shortcut { sequence: "S"; enabled: !win.typing; onActivated: backend.toggleShuffle() }
     Shortcut { sequence: "R"; enabled: !win.typing; onActivated: backend.cycleRepeat() }
-    Shortcut { sequence: "L"; enabled: !win.typing; onActivated: win.toggleLyrics() }
+    Shortcut { sequence: "L"; enabled: !win.typing; onActivated: win.toggleView("lyrics") }
 
     // ---------- Disposition ----------
     RowLayout {
@@ -372,7 +377,7 @@ ApplicationWindow {
 
             SearchView { id: searchView }
             PlaylistView { id: playlistView }
-            QueueView {}
+            QueueView { id: queueView }
             ImportView {
                 onOpenSettings: win.navigate("settings", 0)
                 onOpenPlaylist: (id) => win.navigate("playlist", id)
@@ -389,8 +394,8 @@ ApplicationWindow {
         id: player
         anchors { left: parent.left; right: parent.right; bottom: parent.bottom }
         height: OTheme.mobile ? 112 : 92
-        lyricsOpen: win.view === "lyrics"
-        onToggleLyrics: win.toggleLyrics()
+        view: win.view
+        onToggleView: (v) => win.toggleView(v)
     }
 
     Toasts {

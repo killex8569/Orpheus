@@ -25,15 +25,18 @@ Item {
         const hit = sortOptions.find(o => o.key === backend.playlistSort)
         return hit ? hit.label : "Ordre d'origine"
     }
-    function focusFilter() { filterField.forceActiveFocus(); filterField.selectAll() }
+    function focusFilter() { filterField.focusAll() }
 
     // Nouvelle playlist ouverte : la recherche repart de zéro.
     // (currentPlaylist change aussi à chaque téléchargement : on compare l'id.)
     property var shownId: 0
-    onPChanged: if (p.id !== shownId) { shownId = p.id; filterTimer.stop(); filterField.text = "" }
+    onPChanged: if (p.id !== shownId) { shownId = p.id; filterField.text = "" }
 
+    // Téléphone : l'en-tête défile avec les morceaux, sinon il occupe la moitié de l'écran.
     ColumnLayout {
-        anchors.fill: parent
+        id: head
+        parent: OTheme.mobile ? trackList.headerItem : root
+        width: root.width
         spacing: OTheme.mobile ? 8 : 14
 
         ColumnLayout {
@@ -141,36 +144,11 @@ Item {
             Layout.fillWidth: true
             spacing: 10
             visible: (root.p.trackCount || 0) > 0
-            TextField {
+            FilterField {
                 id: filterField
                 width: Math.min(360, searchSortBar.width)
-                implicitHeight: 38
                 placeholderText: "Rechercher dans la playlist"
-                placeholderTextColor: OTheme.muted
-                color: OTheme.text
-                font.pixelSize: 14
-                leftPadding: 40
-                rightPadding: clearBtn.visible ? 36 : 12
-                selectByMouse: true
-                onTextChanged: filterTimer.restart()
-                onAccepted: backend.filterPlaylist(text)
-                Keys.onEscapePressed: { text = ""; backend.filterPlaylist(""); focus = false }
-                background: Rectangle {
-                    radius: 19
-                    color: OTheme.panel2
-                    border.color: filterField.activeFocus ? OTheme.accent : OTheme.border
-                    Icon { iconName: "search"; size: 16; color: OTheme.muted; anchors.verticalCenter: parent.verticalCenter; x: 14 }
-                }
-                IconButton {
-                    id: clearBtn
-                    visible: filterField.text !== ""
-                    iconName: "close"; iconSize: 14; tip: "Effacer"
-                    anchors.right: parent.right; anchors.rightMargin: 4
-                    anchors.verticalCenter: parent.verticalCenter
-                    onClicked: { filterField.text = ""; backend.filterPlaylist("") }
-                }
-                // Petite attente : la liste n'est pas recalculée à chaque lettre.
-                Timer { id: filterTimer; interval: 150; onTriggered: backend.filterPlaylist(filterField.text) }
+                onFilterRequested: (text) => backend.filterPlaylist(text)
             }
             PillButton {
                 id: sortBtn
@@ -267,18 +245,27 @@ Item {
                 onClicked: backend.analyzePlaylistStyles(root.p.id)
             }
         }
+    }
 
-        TrackList {
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            listName: "playlist"
-            // Pas de réordonnancement sur une liste filtrée ou triée (positions ambiguës).
-            editable: !root.isCache && !root.filtering && backend.playlistSort === "order" && backend.playlistStyleFilter === ""
-            model: backend.playlistTracks
-            emptyText: root.filtering ? "Aucun morceau ne correspond à « " + backend.playlistFilter + " »."
-                     : backend.playlistStyleFilter !== "" ? "Aucun morceau avec le style « " + backend.playlistStyleFilter + " »."
-                     : root.isCache ? "Les morceaux que vous écoutez apparaîtront ici."
-                                    : "Playlist vide — ajoutez des morceaux depuis la recherche (clic droit → Ajouter à une playlist)."
-        }
+    Component {
+        id: headSlot
+        Item { width: root.width; height: head.height + head.spacing }
+    }
+
+    TrackList {
+        id: trackList
+        anchors.fill: parent
+        anchors.topMargin: OTheme.mobile ? 0 : head.height + head.spacing
+        header: OTheme.mobile ? headSlot : null
+        // Pas de morceau courant : à chaque lettre filtrée, il prendrait le focus du champ de recherche.
+        Component.onCompleted: if (OTheme.mobile) currentIndex = -1
+        listName: "playlist"
+        // Pas de réordonnancement sur une liste filtrée ou triée (positions ambiguës).
+        editable: !root.isCache && !root.filtering && backend.playlistSort === "order" && backend.playlistStyleFilter === ""
+        model: backend.playlistTracks
+        emptyText: root.filtering ? "Aucun morceau ne correspond à « " + backend.playlistFilter + " »."
+                 : backend.playlistStyleFilter !== "" ? "Aucun morceau avec le style « " + backend.playlistStyleFilter + " »."
+                 : root.isCache ? "Les morceaux que vous écoutez apparaîtront ici."
+                                : "Playlist vide — ajoutez des morceaux depuis la recherche (clic droit → Ajouter à une playlist)."
     }
 }
